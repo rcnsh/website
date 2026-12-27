@@ -3,7 +3,17 @@
   "name": "rcn-upload",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-01",
-  "observability": { "enabled": true },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+
+  "limits": { "cpu_ms": 100 },
+
+  "ratelimits": [
+    {
+      "name": "FILE_BUDGET",
+      "namespace_id": "2005",
+      "simple": { "limit": 300, "period": 60 }
+    }
+  ],
 
   "routes": [{ "pattern": "upload.rcn.sh", "custom_domain": true }],
   "workers_dev": false,

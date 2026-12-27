@@ -7,7 +7,7 @@ const ROWS = [
   { prefix: "ShareX/", visibility: "private" },
 ];
 
-function fakeEnv({ failRules = false } = {}) {
+function fakeEnv({ failRules = false, overBudget = false } = {}) {
   const reads: string[] = [];
   const object = (key: string) => ({
     key,
@@ -23,6 +23,7 @@ function fakeEnv({ failRules = false } = {}) {
   };
   const env = {
     BUCKET: { head: read, get: read },
+    FILE_BUDGET: { limit: async () => ({ success: !overBudget }) },
     DB: {
       prepare: () => ({
         all: async () => {
@@ -61,6 +62,18 @@ test("refuses a private key, and its thumbs, as not found without touching the b
       assert.equal(response.headers.get("cache-control"), "no-store");
     }
   }
+  assert.deepEqual(reads, []);
+});
+
+test("a caller over budget gets a 429 the site can read, before D1 or the bucket is touched", async () => {
+  const { env, reads } = fakeEnv({ overBudget: true, failRules: true });
+  const headers = { "cf-connecting-ip": "1.2.3.4", origin: "https://rcn.sh" };
+  const request = new Request("https://upload.rcn.sh/misc/notes.txt", { headers });
+  const response = await createHandler().fetch(request, { ...env, ALLOWED_ORIGINS: "https://rcn.sh" });
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "60");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://rcn.sh");
   assert.deepEqual(reads, []);
 });
 

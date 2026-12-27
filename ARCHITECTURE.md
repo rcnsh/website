@@ -52,7 +52,7 @@ File-based, under `src/pages/`.
 `src/middleware.ts` runs on everything the Worker renders:
 
 1. `throttle()` (`src/lib/throttle.ts`) spends from a rate-limit binding chosen
-   by path — `AUTH_BUDGET`, `SCAN_BUDGET` or `API_BUDGET`. Over budget is a 429
+   by path — `AUTH_BUDGET`, `SCAN_BUDGET`, `DOWNLOAD_BUDGET` or `API_BUDGET`. Over budget is a 429
    before the route touches D1, KV or R2. Fails open.
 2. the route runs.
 3. security headers from `shared/security.ts` are added, without clobbering a
@@ -199,6 +199,7 @@ src/env.d.ts              secret types
 src/lib/auth.ts           OAuth + sessions
 src/lib/cache.ts          KV stale-while-revalidate
 src/lib/throttle.ts       rate-limit buckets
+shared/rate-limit.ts      the fail-open limiter, shared with the upload Worker
 src/lib/db/schema.ts      D1 schema (Drizzle)
 src/lib/bucket-view.ts    bucket tree, per reader
 src/lib/warehouse.ts      music-warehouse client

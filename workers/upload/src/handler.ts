@@ -8,11 +8,13 @@ import {
   readObject,
 } from "../../../shared/bucket-http.ts";
 import { uncachedError } from "../../../shared/cache-policy.ts";
+import { type Limiter, overBudget, RETRY_AFTER_SECONDS } from "../../../shared/rate-limit.ts";
 import { decideRead, REFUSALS, type RuleRow, rulesLoader } from "../../../shared/visibility.ts";
 
 export interface Env {
   BUCKET: R2Bucket;
   DB: D1Database;
+  FILE_BUDGET: Limiter;
   ALLOWED_ORIGINS?: string;
 }
 
@@ -40,6 +42,11 @@ export function createHandler() {
       if (request.method !== "GET" && request.method !== "HEAD") {
         headers.set("allow", "GET, HEAD");
         return text("Method not allowed", 405, headers);
+      }
+
+      if (await overBudget(request, () => env.FILE_BUDGET)) {
+        headers.set("retry-after", String(RETRY_AFTER_SECONDS));
+        return text("Too many requests", 429, headers);
       }
 
       rules ??= rulesLoader(async () => {

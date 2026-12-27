@@ -8,10 +8,6 @@ running the meter.
 This is what the account is exposed to, what the repository does about it, and
 what has to be done in the dashboard because code cannot express it.
 
-The balance has shifted since this was first written. Per-caller budgets were
-the whole story; caching is now doing more of the work, because a request the
-edge answers is a request that was never billed.
-
 ## What actually costs money
 
 Rates below are Workers Paid, September 2026.
@@ -20,17 +16,18 @@ Rates below are Workers Paid, September 2026.
 | --- | --- | --- |
 | Prerendered pages, CSS, fonts, `/og/*` | Nothing. Static asset requests are free and unlimited | — |
 | SSR routes and `/api/*` | $0.30/M requests over 10M, $0.02/M CPU-ms over 30M | `limits.cpu_ms` + `ratelimits`, both in `wrangler.jsonc` |
-| `/api/files/*` and the FilesRoot island | The above, but more CPU each — they read the whole bucket tree out of KV | `SCAN_BUDGET`, 80/min. Search alone used to hold that budget on the theory that walking the keys was the cost; it is not, the KV read is, and `/api/files/list` and the island make the identical read |
+| `/api/files/*` and the FilesRoot island | The above, but more CPU each — they read the whole bucket tree out of KV | `SCAN_BUDGET`, 80/min |
 | `/api/files/meta` | Up to 48 ranged R2 reads (24 MiB) and a demux on a cold key; measured at 26 ms CPU cold for a one-hour 60 fps MOV with its moov at the end | `API_BUDGET`, and a KV entry per object and upload time, so each file is parsed once. The KV key space is bounded by the bucket's contents: a key that does not exist 404s before anything is written. A file over the read budget is cached as unsupported; any other failure is not cached and costs its reads again |
 | `/api/files/thumbs` | Owner-only R2 writes under `.thumbs/` | Owner session plus same-origin check before the body is read, `Content-Length` capped before parsing. Anyone else gets `{ owner: false }` without a D1 read unless they hold a session cookie |
 | D1 | $1.00/M rows written, $0.001/M rows read | Sessions are the only unauthenticated write path; `AUTH_BUDGET` caps it at 10/min. Reads are bounded by the caches below rather than by the budget: `/api/guestbook/list` was 26 rows on every call and is now answered from the edge |
 | KV | $5.00/M writes, $0.50/M reads over the included 1M/10M | Writes happen on cache fill and invalidation only. Nothing user-facing writes to KV directly — which is why an endpoint that *invalidates* is worth more attention than one that reads |
-| R2 | $0.36/M class B ops. Egress is free | Files are served off `upload.rcn.sh`, R2's own domain, which never reaches a Worker. `/api/files/download` now returns 404 whenever `PUBLIC_BUCKET_URL` is set, so the proxying path is closed rather than merely unused |
+| R2 | $0.36/M class B ops. Egress is free | `upload.rcn.sh` is the `rcn-upload` Worker (`workers/upload`), so each file request is also a billed Worker request, plus a D1 read when its 10s copy of the folder rules is stale: `FILE_BUDGET`, 300/min, and its own `limits.cpu_ms` of 100. `/api/files/download` streams private files only, to the owner: `DOWNLOAD_BUDGET`, 300/min; a public key is a 404 while `PUBLIC_BUCKET_URL` is set |
 
 Worst case with everything in this repository working and no dashboard rules at
 all: the Worker is not bounded — per-client budgets are per Cloudflare location, so a caller spread
-across colos multiplies its allowance by however many it reaches. That gap is
-what the WAF rule below is for.
+across colos multiplies its allowance by however many it reaches, and a refused
+request is still billed. The WAF rule below closes that gap for the routes it
+names.
 
 ## What the repository does
 
@@ -39,27 +36,28 @@ what the WAF rule below is for.
   per request by 60x. This is the single highest-leverage line here: CPU past
   the included allowance costs 30x more per request than the request does.
 - **`ratelimits` bindings**, spent in `src/lib/throttle.ts` from the middleware,
-  before `next()` and so before any route touches D1, KV or R2. Counted in the
+  before `next()` and so before any route touches D1, KV or R2, and in
+  `workers/upload/src/handler.ts` before it reads the rules or the bucket. Counted in the
   same isolate the Worker already runs in: no subrequest, no latency, no charge.
-- **Caching.** See below — it is now doing more of this work than the budgets
-  are.
+- **Caching.** See below.
 
-Everything in `throttle.ts` fails open — a missing binding, a
+`overBudget` (`shared/rate-limit.ts`) fails open — a missing binding, a
 missing client address, a limiter that throws. A cost control that takes the
 site down when it misfires is a worse outage than the bill it prevents.
 
 ### Caching
 
-A budget bounds what one caller can spend. A cache stops the request reaching
-the Worker at all, for everyone — which makes it the cheaper control whenever
-the response is public.
+A budget bounds what one caller can spend. A cache cuts what each request
+costs, for everyone: a hit saves the D1 and KV reads and most of the CPU. It
+does not save the request charge, because the Worker itself reads the Cache API.
 
 | Surface | Held by | For |
 | --- | --- | --- |
 | Prerendered documents | `_headers`, `s-maxage` | 600s at the edge |
-| Server islands, as a class | `src/middleware.ts` | 300s at the edge |
+| Server islands, as a class | `Cache-Control` from `src/middleware.ts` | 60s in the browser |
 | `/api/guestbook/list` | Cache API, keyed on the re-encoded cursor | 60s |
 | `/api/files/search` | Cache API, keyed on the normalised query | 60s |
+| `/api/spotify/now-playing` | Cache API, one key | 10s |
 
 Every one of those keys is bounded on purpose. Search has a length cap; the
 guestbook cursor is re-encoded from a validated pair, so junk collapses onto the
@@ -67,16 +65,14 @@ first page rather than minting an entry per garbage string. **An unbounded cache
 key turns a cache into an amplifier** — the caller chooses how many entries you
 store, and misses every time.
 
-Two exceptions, both deliberate:
+Every now-playing poll invokes the Worker, cached or not, which is why the
+client polls at 30s rather than 20s.
 
-- `/api/spotify/now-playing` has a Worker-side cache but is not edge-cached. It
-  advances the track position by the entry's age, so a shared copy would hand
-  every viewer the same frozen offset. The Worker is invoked on every poll,
-  which is why the client polls at 30s rather than 20s.
-- `/guestbook`'s totals, countries and first page (the `GuestbookTotals`,
-  `GuestbookCountries` and `GuestbookEntries` islands) are not cached, so the
-  page a post redirects to shows it. Each answers from KV, which the write drops. The page itself is
-  static; who is reading comes from `/api/guestbook/signer`, which is private.
+One exception, deliberate: `/guestbook`'s totals, countries and first page (the
+`GuestbookTotals`, `GuestbookCountries` and `GuestbookEntries` islands) are not
+cached, so the page a post redirects to shows it. Each answers from KV, which
+the write drops. The page itself is static; who is reading comes from
+`/api/guestbook/signer`, which is private.
 
 ## What the dashboard has to do
 
@@ -89,46 +85,44 @@ is already billed. Cloudflare's security phases run before Workers do — DDoS
 protection, then custom rules, then rate limiting rules — and a request blocked
 in one of them never invokes the Worker at all.
 
-On a **Free zone plan** you get one rate limiting rule, matching on Path only,
-counting by IP, with a 10-second window and a 10-second block. That is enough
-for the shape of this site:
+The zone is on the **Free plan**: one rate limiting rule, matching on Path only,
+counting by IP, with a 10-second window and a 10-second block. It is spent on
+the costly routes: `/api/files/search`, `/api/guestbook/list` and
+`/api/multiplayer*`, at 30 requests per 10 seconds. Read it with:
 
-> **Security → WAF → Rate limiting rules → Create rule**
-> - If: `URI Path` starts with `/api/`
-> - Rate: 20 requests per 10 seconds, per IP
-> - Action: Block, 10 seconds
+```
+cf rulesets entrypoint get http_ratelimit --zone rcn.sh
+```
 
-Twenty requests in ten seconds is roughly ten times what one reader's browser
-does. Raise it if `/files` search or the guestbook ever trips a real visitor.
+**Do not widen it to `/api/`.** A path-only rule applies to every hostname on
+the zone, so it would limit every other app under `rcn.sh`, and a shared address
+(a campus, an office) would be blocked from all of them at once. It would also
+catch `/api/files/meta` and `/api/files/download`, which a folder of media calls
+once or more per file.
 
-On **Pro** the rule can match Host, URI and Query, the window goes to a minute
-and the block to an hour, and there are two rules — enough to give
-`/api/files/search` its own tighter one.
+It cannot cover `upload.rcn.sh` either, since its paths are file names. **Pro**
+can match Host and has two rules, enough to give that hostname its own.
 
 ### 2. Notifications, because nothing here is a spend cap
 
 None of the above stops a bill; it only slows one down. The only thing that
-tells you it is happening is a notification.
-
-> **Notifications → Add** — add the Billing usage notifications for the
-> account, and set a Workers usage alert well below what you would be willing
-> to pay.
-
-Check they arrive. An alert nobody receives is not a control.
+tells you it is happening is a notification. The account has two budget alerts
+that email at steps from $10 to $150 of usage in a billing period. Read them
+with `cf alerting policies list`.
 
 ## If it is happening now
 
 In rough order of how much it costs to be wrong:
 
 1. **Look before acting.** Workers & Pages → the Worker → Metrics, and Security
-   → Events. The Worker has `observability` on, so Workers Logs has the
-   429s. A spike shaped like one path from a handful of ASNs is an attack; a
+   → Events. Both Workers have `observability` on, so Workers Logs has the
+   429s; the upload Worker logs one request in ten. A spike shaped like one path from a handful of ASNs is an attack; a
    spike across every path is a link somewhere.
 2. **Tighten the rate limiting rule.** Lower the threshold, or point it at the
    one path being hit. Reversible in a click, and it is the change that
    actually stops the meter.
 3. **Add a custom rule** if the traffic has a signature — an ASN, a country, a
-   user agent. Custom rules run before rate limiting and take a Block action.
+   user agent. It can match Host, so it is the one that covers `upload.rcn.sh`. Custom rules run before rate limiting and take a Block action.
    Do not block a whole country to stop one host.
 4. **Last resort**: `wrangler delete`, or disable the route, and serve nothing.
    Costs nothing and does nothing. Prefer any step above it.
@@ -144,20 +138,16 @@ D1 writes are.
 Three questions worth asking, in order of how much they have cost here:
 
 1. **Does it invalidate a cache?** Then it is an amplifier, and the budget on
-   it is the wrong control. `/api/guestbook/delete` used to drop both guestbook
-   cache keys unconditionally — including when it deleted nothing, which is what
-   a foreign or nonexistent id does. That let a signed-in caller put a full-table
-   scan back on the anonymous read path 120 times a minute, at a cost to
-   themselves of one indexed lookup. The KV writes were the sharper edge: 240 a
-   minute is roughly 10M a month against an included 1M. It is now conditional
-   on having actually removed a row. **Invalidate only when something changed.**
+   it is the wrong control. **Invalidate only when something changed**, or a
+   caller can keep dropping the KV keys that guard a full table scan (ADR-0089).
 2. **Is its cache key attacker-controlled?** Bound it, or the cache becomes the
    thing being filled.
 3. **Does it read the session?** Then it must not be a server island. Islands
-   are edge-cached as a class in `src/middleware.ts`, so a personalised one
+   are marked public as a class in `src/middleware.ts`, so a personalised one
    would have one reader's fragment served to another. Nothing enforces this —
    see `CLAUDE.md`.
 
-Namespace ids are account-wide, not per-Worker. The site uses the 1000 range;
-two bindings sharing an id share their counters, so a future Worker should
-take another range.
+Namespace ids are account-wide, not per-Worker. The site and the
+upload Worker use the 2000 range; nusmodfinder and music-warehouse use the 1000
+range. Two bindings sharing an id share their counters, so a future Worker
+should take another range.
