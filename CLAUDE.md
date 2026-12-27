@@ -95,7 +95,7 @@ meanwhile (signing out on `/guestbook`, then Back). Navigate from code with `nav
 
 **The router replaces `<html>`'s attributes on every swap** with the incoming
 page's, which were rendered without the reader's. `keepReaderAttributes`
-(`page-lifecycle.ts`) carries `data-motion` and `data-owner` across; a new
+(`page-lifecycle.ts`) carries `data-motion` across; a new
 attribute about the reader goes in its list. Page-level ones (`data-stats-year`,
 the owner hold) are meant to drop. TopBar republishes `--header-h` per page.
 
@@ -209,13 +209,12 @@ with the data and defeats caching. `GuestbookMapIsland` fetches its own stats
 for this reason.
 
 **Now-playing freshness lives in `src/lib/now-playing-state.ts`.** The colo
-cache, its age stamp, the progress advance, the fallback chain (live, then
-last played, then stored) and the post-play invalidation are all there, bound
-to the Worker by `now-playing-server.ts`. The payload type and every timing
-the client depends on are in `now-playing.ts`, which `NowPlaying.tsx` imports,
-so it must stay free of runtime imports. `PLAY_SETTLE_MS` mirrors the
-music-warehouse's own constant of that name; change both together. The tests
-assert the client's timings against it and against the cache window.
+cache, its age stamp, the progress advance and the fallback chain (live, then
+last played, then stored) are all there, bound to the Worker by
+`now-playing-server.ts`. The payload type and every timing the client depends
+on are in `now-playing.ts`, which `NowPlaying.tsx` imports, so it must stay
+free of runtime imports. The tests assert the client's timings against the
+cache window.
 
 **`scripts/verify-headers.ts` runs as part of `npm run build`** and fails it if
 `dist/client/_headers` is missing or stale. Prerendered pages never reach the
@@ -261,10 +260,11 @@ isolate's lifetime.
 `read()` throws on a failed response or a schema mismatch, applies
 `deadline()`, and namespaces cache keys under `warehouse:`. A read's cached
 value is its schema's *output*, transforms included, so changing what a
-schema transforms to means bumping its key (`recent:v4`), or stale entries
+schema transforms to means bumping its key (`recent:v5`), or stale entries
 in the old shape reach new code. The read definitions live in
 `src/lib/spotify-reads.ts`, free of `cloudflare:workers`, so tests drive them
-through `createWarehouse` with a fake `fetch`. `getNowPlaying()` throws on a
+through `createWarehouse` with a fake `fetch`. The site only reads: it holds no
+token that can start playback (ADR-0100). `getNowPlaying()` throws on a
 bad shape too; `src/lib/now-playing-state.ts` alone turns that into "not
 playing".
 
@@ -394,7 +394,7 @@ only writer and sets or clears the hint with the same expiry, so a session
 extended in `getSession` extends the hint too. `getSession` also restores a
 missing hint for the owner, and any refusal deletes a stale one. Scripts read
 it through `hasOwnerHint()` (`src/lib/owner-hint.ts`), which holds the one
-name: `PlayOnSpotify`, the /files hold (`owner-view.ts`) and the blog edit
+name: the /files hold (`owner-view.ts`) and the blog edit
 links. It is a hint, not a permission: nothing is granted on it.
 
 **Expired sessions are swept by a daily Cron Trigger**, not by requests.
@@ -463,22 +463,6 @@ element back into the box on `astro:before-swap`.
 too once the owner hint is gone, so signing out does not leave its name in the
 box. Resuming with sound may be refused without a fresh click; it then waits
 paused at the same spot.
-
-### Owner playback
-
-**Track links stay links for everyone; the owner also gets a play button.**
-`PlayButton` (`.astro`, and `.tsx` for React lists) is rendered for every visitor,
-because pages and islands are cached publicly, and hidden by `.play-track` in
-`global.css`. `PlayOnSpotify` (in `Layout`) sets `data-owner` on `<html>` when
-the owner hint cookie is present, which reveals them, and posts their clicks to
-`/api/music/play`. That route runs the owner guard and calls `warehouse.play()`,
-which sends `MUSIC_WAREHOUSE_CONTROL_TOKEN` to the warehouse's
-`/control/play`, a token that can start playback and nothing else; never use
-it for reads, and never give the read token control. Both tokens are read only
-in `src/lib/warehouse-client.ts`, where `read` sends the read token and `play`
-the control token, so keep any new warehouse call inside that client. The
-button sits beside the title, never inside a link: rows use a stretched link
-(`after:absolute after:inset-0`) so the button can be a sibling.
 
 ### Palette shell
 

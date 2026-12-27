@@ -26,7 +26,6 @@ const artistSchema = z.object({
 });
 
 const trackSchema = z.object({
-  id: z.string().nullish(),
   name: z.string(),
   duration_ms: z.number().optional(),
   external_urls: z.object({ spotify: z.string() }).optional(),
@@ -40,7 +39,6 @@ const trackSchema = z.object({
 });
 
 export type Track = {
-  trackId: string | null;
   title: string;
   artists: string;
   album: string | null;
@@ -59,7 +57,6 @@ export type NowPlaying =
   | { isPlaying: false }
   | {
       isPlaying: true;
-      trackId: string | null;
       title: string;
       artists: string;
       album: string | null;
@@ -79,7 +76,6 @@ export const TOP_FRESHNESS: Record<TimeRange, number> = {
 
 function normaliseTrack(raw: z.infer<typeof trackSchema>): Track {
   return {
-    trackId: raw.id ?? null,
     title: raw.name,
     artists: raw.artists.map((a) => a.name).join(", "),
     album: raw.album?.name ?? null,
@@ -106,7 +102,6 @@ export const nowPlaying = (): Read<NowPlaying> => ({
       const track = normaliseTrack(playing.item);
       return {
         isPlaying: true,
-        trackId: track.trackId,
         title: track.title,
         artists: track.artists,
         album: track.album,
@@ -160,7 +155,7 @@ export const top = (range: TimeRange, limit: number): Read<{ tracks: Track[]; ar
         url: item.external_urls?.spotify ?? null,
       })),
     })),
-  cache: { key: `top:v2:${range}:${limit}`, freshForSeconds: TOP_FRESHNESS[range] },
+  cache: { key: `top:v3:${range}:${limit}`, freshForSeconds: TOP_FRESHNESS[range] },
 });
 
 const playRowSchema = z.object({
@@ -198,7 +193,6 @@ export const recentPlays = (limit: number): Read<StoredPlay[]> => ({
     .object({ plays: z.array(playRowSchema).default([]) })
     .transform(({ plays }) =>
       plays.map((row) => ({
-        trackId: row.track_id,
         title: row.track_name ?? "Unknown track",
         artists: row.artists ?? "",
         album: row.album_name ?? null,
@@ -217,7 +211,7 @@ export const recentPlays = (limit: number): Read<StoredPlay[]> => ({
       })),
     ),
   cache: {
-    key: `recent:v4:${limit}`,
+    key: `recent:v5:${limit}`,
     freshForSeconds: 60 * 5,
     maxStaleSeconds: 60 * 60 * 6,
   },

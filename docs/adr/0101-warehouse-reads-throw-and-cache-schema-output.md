@@ -8,6 +8,6 @@ The read definitions live in `src/lib/spotify-reads.ts`, free of `cloudflare:wor
 
 ## Consequences
 
-Because transforms are cached, changing what a schema outputs requires a new key. Keys are versioned and bumped on every output change (`top:v2`, `recent:v4`): v1 top lacked track ids; recent v2 lacked credits and held playlist names, v3 dropped them, v4 added track ids. Without the bump, stale-while-revalidate serves old-shaped values to new code.
+Because transforms are cached, changing what a schema outputs requires a new key. Keys are versioned and bumped on every output change (`top:v3`, `recent:v5`): top v2 and recent v4 also carried track ids, which nothing reads; recent v2 lacked credits and held playlist names. Without the bump, stale-while-revalidate serves old-shaped values to new code.
 
 See ADR-0024.

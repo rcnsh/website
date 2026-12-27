@@ -1,7 +1,6 @@
 ---
 import { getOnRepeat, type OnRepeat } from "@/lib/music-stats";
 import { cover, plural } from "@/lib/music-stats-view";
-import PlayButton from "@/components/music/PlayButton.astro";
 
 let data: OnRepeat | null = null;
 try {
@@ -50,17 +49,14 @@ const daysAgo = (index: number, length: number) => {
                   <div class="h-9 w-9 shrink-0 rounded-xs bg-raised" />
                 )}
                 <span class="min-w-0 flex-1">
-                  <span class="flex items-center gap-1.5">
-                    <a
-                      href={`https://open.spotify.com/track/${track.track_id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="truncate text-[0.9375rem] text-ink transition-colors after:absolute after:inset-0 group-hover:text-brand-alt"
-                    >
-                      {track.name}
-                    </a>
-                    <PlayButton trackId={track.track_id} title={track.name} />
-                  </span>
+                  <a
+                    href={`https://open.spotify.com/track/${track.track_id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="block truncate text-[0.9375rem] text-ink transition-colors after:absolute after:inset-0 group-hover:text-brand-alt"
+                  >
+                    {track.name}
+                  </a>
                   <span class="mt-px block truncate text-[12.5px] text-ink-dim">{track.artists}</span>
                 </span>
               </div>

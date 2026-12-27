@@ -1,7 +1,6 @@
 ---
 import { getTopOverTime, type TopOverTime } from "@/lib/music-stats";
 import { cover, percent, plural, quarterLabel, spotifyUrl } from "@/lib/music-stats-view";
-import PlayButton from "@/components/music/PlayButton.astro";
 
 let data: TopOverTime | null = null;
 try {
@@ -165,10 +164,7 @@ const summary = dominant
                           <span class="h-9 w-9 shrink-0 rounded-xs bg-raised" />
                         )}
                         <span class="min-w-0 flex-1">
-                          <span class="flex items-center gap-1.5">
-                            <Tag {...attrs} class:list={["truncate text-[13.5px] text-ink transition-colors group-hover:text-brand-alt", stretch]}>{song.name}</Tag>
-                            <PlayButton trackId={song.track_id} title={song.name} />
-                          </span>
+                          <Tag {...attrs} class:list={["block truncate text-[13.5px] text-ink transition-colors group-hover:text-brand-alt", stretch]}>{song.name}</Tag>
                           <span class="block truncate text-[12px] text-ink-dim">{song.artist}</span>
                         </span>
                         <span class="font-mono text-[11px] tabular-nums text-ink-dim">{plural(song.plays, "play")}</span>
@@ -203,10 +199,7 @@ const summary = dominant
                       <span class="h-6 w-6 shrink-0 rounded-xs bg-raised" />
                     )}
                     <span class="min-w-0 flex-1">
-                      <span class="flex items-center gap-1">
-                        <SongTag {...songAttrs} class:list={["truncate text-[11.5px] text-ink-dim transition-colors group-hover:text-brand-alt", songStretch]}>{song.name}</SongTag>
-                        <PlayButton trackId={song.track_id} title={song.name} />
-                      </span>
+                      <SongTag {...songAttrs} class:list={["block truncate text-[11.5px] text-ink-dim transition-colors group-hover:text-brand-alt", songStretch]}>{song.name}</SongTag>
                       <span class="block font-mono text-[10px] text-ink-dim">{song.plays} plays</span>
                     </span>
                   </span>

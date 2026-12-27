@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Artist, TimeRange, Track } from "@/lib/spotify";
 import { cn, formatDuration } from "@/lib/utils";
-import { PlayButton } from "./PlayButton";
 
 const RANGES: { id: TimeRange; label: string }[] = [
   { id: "short_term", label: "4 weeks" },
@@ -155,17 +154,14 @@ export default function MusicExplorer({
                     <div className="h-9 w-9 shrink-0 rounded-xs bg-raised" />
                   )}
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <a
-                        href={track.url ?? "#"}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="truncate text-[0.9375rem] text-ink transition-colors after:absolute after:inset-0 group-hover:text-brand-alt"
-                      >
-                        {track.title}
-                      </a>
-                      <PlayButton trackId={track.trackId} title={track.title} />
-                    </span>
+                    <a
+                      href={track.url ?? "#"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block truncate text-[0.9375rem] text-ink transition-colors after:absolute after:inset-0 group-hover:text-brand-alt"
+                    >
+                      {track.title}
+                    </a>
                     <span className="mt-px block truncate text-[12.5px] text-ink-dim">
                       {track.artists}
                     </span>

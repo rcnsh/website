@@ -21,7 +21,7 @@ export function onPage(setup: (signal: AbortSignal) => void): void {
   run();
 }
 
-const READER_ATTRIBUTES = ["data-motion", "data-owner"];
+const READER_ATTRIBUTES = ["data-motion"];
 
 export function keepReaderAttributes(): void {
   document.addEventListener("astro:before-swap", (event) => {

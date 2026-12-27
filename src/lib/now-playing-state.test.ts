@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { CACHE_SECONDS, END_RETRIES, END_RETRY_MS, PLAY_SETTLE_MS, PLAYED_REFRESH_MS, type NowPlayingPayload } from "./now-playing.ts";
+import { CACHE_SECONDS, END_RETRIES, END_RETRY_MS, type NowPlayingPayload } from "./now-playing.ts";
 import { createNowPlaying, type EdgeCache, type NowPlayingReads } from "./now-playing-state.ts";
 import type { RecentTrack } from "./spotify-reads.ts";
 import { WarehouseShapeError } from "./warehouse-client.ts";
@@ -9,15 +9,12 @@ import { WarehouseShapeError } from "./warehouse-client.ts";
 const ORIGIN = "https://rcn.sh";
 
 const shown = { title: "Song", artists: "Band", album: "LP", image: null, url: "https://open.spotify.com/track/x" };
-const track = { ...shown, trackId: "x" };
-const playing = { isPlaying: true as const, ...track, progressMs: 60_000, durationMs: 200_000 };
-const recent: RecentTrack = { ...track, durationMs: 200_000, playedAt: "2026-10-30T10:00:00.000Z" };
+const playing = { isPlaying: true as const, ...shown, progressMs: 60_000, durationMs: 200_000 };
+const recent: RecentTrack = { ...shown, durationMs: 200_000, playedAt: "2026-10-30T10:00:00.000Z" };
 
 function harness(reads: Partial<NowPlayingReads> = {}) {
   let clock = 1_000_000;
   const entries = new Map<string, Response>();
-  const deletes: number[] = [];
-  const sleeps: { ms: number; wake: () => void }[] = [];
   const background: Promise<unknown>[] = [];
   const calls = { live: 0 };
 
@@ -29,7 +26,6 @@ function harness(reads: Partial<NowPlayingReads> = {}) {
       entries.set(key.url, response);
     },
     async delete(key) {
-      deletes.push(clock);
       return entries.delete(key.url);
     },
   };
@@ -49,27 +45,14 @@ function harness(reads: Partial<NowPlayingReads> = {}) {
     waitUntil: (promise) => {
       background.push(promise);
     },
-    sleep: (ms) =>
-      new Promise((resolve) => {
-        sleeps.push({ ms, wake: () => resolve() });
-      }),
   });
 
   return {
     ...state,
     entries,
-    deletes,
-    sleeps,
     calls,
     advance(ms: number) {
       clock += ms;
-    },
-    async elapse() {
-      for (const { ms, wake } of sleeps.splice(0)) {
-        clock += ms;
-        wake();
-      }
-      await Promise.all(background.splice(0));
     },
     async get() {
       const before = background.length;
@@ -144,29 +127,7 @@ describe("now-playing respond", () => {
   });
 });
 
-describe("now-playing invalidateAfterPlay", () => {
-  test("drops the copy now and again after the warehouse settles", async () => {
-    const h = harness();
-    await h.get();
-    await h.invalidateAfterPlay(ORIGIN);
-    assert.equal(h.entries.size, 0);
-    assert.equal(h.deletes.length, 1);
-
-    await h.get();
-    assert.equal(h.entries.size, 1);
-    assert.deepEqual(h.sleeps.map((s) => s.ms), [PLAY_SETTLE_MS]);
-    await h.elapse();
-    assert.equal(h.deletes.length, 2);
-    assert.equal(h.deletes[1]! - h.deletes[0]!, PLAY_SETTLE_MS);
-    assert.equal(h.entries.size, 0);
-  });
-});
-
 describe("now-playing timings", () => {
-  test("the client refreshes after the post-play invalidation", () => {
-    assert.ok(PLAYED_REFRESH_MS > PLAY_SETTLE_MS);
-  });
-
   test("end-of-track retries outlast one cache window", () => {
     assert.ok(END_RETRY_MS * END_RETRIES > CACHE_SECONDS * 1000);
   });

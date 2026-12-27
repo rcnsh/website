@@ -4,7 +4,6 @@ import { deadline } from "./upstream.ts";
 export type WarehouseEnv = {
   MUSIC_WAREHOUSE_URL?: string;
   MUSIC_WAREHOUSE_TOKEN?: string;
-  MUSIC_WAREHOUSE_CONTROL_TOKEN?: string;
 };
 
 export type Cache = <T>(
@@ -47,27 +46,14 @@ export function createWarehouse({
   fetch: (url: string, init: RequestInit) => Promise<Response>;
   cache: Cache;
 }) {
-  async function call(
-    path: string,
-    token: string | undefined,
-    { method = "GET", body }: { method?: string; body?: unknown } = {},
-  ): Promise<Response> {
-    const base = env.MUSIC_WAREHOUSE_URL;
+  async function load<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+    const { MUSIC_WAREHOUSE_URL: base, MUSIC_WAREHOUSE_TOKEN: token } = env;
     if (!base || !token) throw new WarehouseNotConfigured();
 
-    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-    if (body !== undefined) headers["content-type"] = "application/json";
-
-    return fetch(`${base.replace(/\/$/, "")}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+    const response = await fetch(`${base.replace(/\/$/, "")}${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
       signal: deadline(),
     });
-  }
-
-  async function load<T>(path: string, schema: z.ZodType<T>): Promise<T> {
-    const response = await call(path, env.MUSIC_WAREHOUSE_TOKEN);
     if (!response.ok) {
       const detail = response.status === 503 ? " (warehouse needs re-authorisation)" : "";
       throw new Error(`music-warehouse ${path} failed: ${response.status}${detail}`);
@@ -83,13 +69,6 @@ export function createWarehouse({
       if (!policy) return load(path, schema);
       return cache(`warehouse:${policy.key}`, policy.freshForSeconds, () => load(path, schema), {
         maxStaleSeconds: policy.maxStaleSeconds,
-      });
-    },
-
-    play(trackId: string): Promise<Response> {
-      return call("/control/play", env.MUSIC_WAREHOUSE_CONTROL_TOKEN, {
-        method: "POST",
-        body: { track_id: trackId },
       });
     },
   };

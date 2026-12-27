@@ -1,7 +1,7 @@
 import { uncachedError } from "../../shared/cache-policy.ts";
 import { createEdgeCache, type EdgeCache } from "./edge-cache.ts";
 import { json, policies } from "./http.ts";
-import { PLAY_SETTLE_MS, type NowPlayingPayload } from "./now-playing.ts";
+import type { NowPlayingPayload } from "./now-playing.ts";
 import type { NowPlaying, RecentTrack } from "./spotify-reads.ts";
 import { WarehouseShapeError } from "./warehouse-client.ts";
 
@@ -18,7 +18,6 @@ export type NowPlayingDeps = {
   reads: NowPlayingReads;
   now: () => number;
   waitUntil: (promise: Promise<unknown>) => void;
-  sleep: (ms: number) => Promise<void>;
 };
 
 const CACHED_AT = "x-cached-at";
@@ -27,8 +26,8 @@ const NAME = "now-playing";
 
 const cacheKey = (origin: string) => `${origin}/api/spotify/now-playing`;
 
-export function createNowPlaying({ cache, reads, now, waitUntil, sleep }: NowPlayingDeps) {
-  const { edgeCached, invalidateEdge } = createEdgeCache({ open: cache, waitUntil });
+export function createNowPlaying({ cache, reads, now, waitUntil }: NowPlayingDeps) {
+  const { edgeCached } = createEdgeCache({ open: cache, waitUntil });
 
   async function read(): Promise<NowPlayingPayload> {
     const current = await reads.live().catch((error): NowPlaying => {
@@ -73,12 +72,6 @@ export function createNowPlaying({ cache, reads, now, waitUntil, sleep }: NowPla
         console.error("[music] now-playing failed", error);
         return json({ state: "error" } satisfies NowPlayingPayload, { status: 503, policy: uncachedError });
       }
-    },
-
-    async invalidateAfterPlay(origin: string): Promise<void> {
-      const key = cacheKey(origin);
-      await invalidateEdge(NAME, key);
-      waitUntil(sleep(PLAY_SETTLE_MS).then(() => invalidateEdge(NAME, key)));
     },
   };
 }

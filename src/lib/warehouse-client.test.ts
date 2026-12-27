@@ -7,7 +7,6 @@ import { createWarehouse, WarehouseNotConfigured, WarehouseShapeError } from "./
 const ENV = {
   MUSIC_WAREHOUSE_URL: "https://warehouse.example/",
   MUSIC_WAREHOUSE_TOKEN: "read-token",
-  MUSIC_WAREHOUSE_CONTROL_TOKEN: "control-token",
 };
 
 function fake(body: unknown, { env = ENV, status = 200 } = {}) {
@@ -53,36 +52,16 @@ describe("warehouse client", () => {
     await assert.rejects(client.read(recentPlays(5)), /re-authorisation/);
   });
 
-  test("a read sends the read token and never the control token", async () => {
+  test("a read sends the read token", async () => {
     const { client, requests } = fake({ plays: [] });
     await client.read(recentPlays(5));
     assert.equal(requests.length, 1);
     assert.equal(auth(requests[0].init), "Bearer read-token");
-    assert.ok(!JSON.stringify(requests[0]).includes("control-token"));
   });
 
-  test("a read without the read token refuses rather than borrowing the control token", async () => {
+  test("a read without the token refuses before any request", async () => {
     const { client, requests } = fake({}, { env: { ...ENV, MUSIC_WAREHOUSE_TOKEN: "" } });
     await assert.rejects(client.read(recentPlays(5)), WarehouseNotConfigured);
-    assert.equal(requests.length, 0);
-  });
-
-  test("play sends the control token to /control/play", async () => {
-    const { client, requests } = fake({ ok: true });
-    const response = await client.play("4uLU6hMCjMI75M1A2tKUQC");
-    assert.equal(response.status, 200);
-    assert.equal(requests.length, 1);
-    const [{ url, init }] = requests;
-    assert.equal(url, "https://warehouse.example/control/play");
-    assert.equal(init.method, "POST");
-    assert.equal(auth(init), "Bearer control-token");
-    assert.deepEqual(JSON.parse(init.body as string), { track_id: "4uLU6hMCjMI75M1A2tKUQC" });
-    assert.ok(!JSON.stringify(requests).includes("read-token"));
-  });
-
-  test("play without the control token refuses rather than borrowing the read token", async () => {
-    const { client, requests } = fake({}, { env: { ...ENV, MUSIC_WAREHOUSE_CONTROL_TOKEN: "" } });
-    await assert.rejects(client.play("x"), WarehouseNotConfigured);
     assert.equal(requests.length, 0);
   });
 
@@ -113,31 +92,32 @@ describe("recent plays", () => {
       ["An Album", "An Artist", null, null],
     );
     assert.ok(!JSON.stringify(plays).includes("Secret Mix"));
-    assert.deepEqual(cacheKeys, ["warehouse:recent:v4:4"]);
+    assert.deepEqual(cacheKeys, ["warehouse:recent:v5:4"]);
   });
 
-  test("each play carries its track id", async () => {
+  test("each play links to its track", async () => {
     const { client } = fake({ plays: [row(null, null)] });
     const [play] = await client.read(recentPlays(1));
-    assert.equal(play.trackId, "abc");
     assert.equal(play.url, "https://open.spotify.com/track/abc");
   });
 });
 
-describe("track ids on live reads", () => {
-  test("now playing carries the track id", async () => {
-    const { client } = fake({ item: { is_playing: true, progress_ms: 5, item: { id: "abc", name: "Song" } } });
+describe("live reads", () => {
+  test("now playing carries the track and its progress", async () => {
+    const { client } = fake({ item: { is_playing: true, progress_ms: 5, item: { name: "Song" } } });
     const playing = await client.read(nowPlaying());
     assert.ok(playing.isPlaying);
-    assert.equal(playing.trackId, "abc");
+    assert.equal(playing.title, "Song");
+    assert.equal(playing.progressMs, 5);
   });
 
-  test("last played carries the track id, and a local file has none", async () => {
+  test("last played reads a local file, which has no Spotify id or link", async () => {
     const played_at = "2026-01-01T00:00:00.000Z";
-    const { client } = fake({ items: [{ played_at, track: { id: "abc", name: "Song" } }] });
-    assert.equal((await client.read(lastPlayed()))?.trackId, "abc");
-    const local = fake({ items: [{ played_at, track: { id: null, name: "Local" } }] });
-    assert.equal((await local.client.read(lastPlayed()))?.trackId, null);
+    const { client } = fake({ items: [{ played_at, track: { id: null, name: "Local" } }] });
+    const last = await client.read(lastPlayed());
+    assert.equal(last?.title, "Local");
+    assert.equal(last?.url, null);
+    assert.equal(last?.playedAt, played_at);
   });
 });
 
@@ -157,11 +137,10 @@ describe("top", () => {
     const { tracks, artists } = await client.read(top("short_term", 2));
     assert.equal(tracks[0].image, "w300");
     assert.equal(tracks[0].artists, "A, B");
-    assert.equal(tracks[0].trackId, "abc");
     assert.deepEqual(
       artists.map((a) => a.image),
       ["w320", "w160"],
     );
-    assert.deepEqual(cacheKeys, ["warehouse:top:v2:short_term:2"]);
+    assert.deepEqual(cacheKeys, ["warehouse:top:v3:short_term:2"]);
   });
 });

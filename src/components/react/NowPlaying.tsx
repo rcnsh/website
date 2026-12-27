@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SpotifyIcon } from "./BrandIcons";
 import { watchAttention } from "@/lib/attention";
-import { AWAY_AFTER_MS, END_RETRIES, END_RETRY_MS, PLAYED_EVENT, PLAYED_REFRESH_MS, type NowPlayingPayload as Payload } from "@/lib/now-playing";
+import { AWAY_AFTER_MS, END_RETRIES, END_RETRY_MS, type NowPlayingPayload as Payload } from "@/lib/now-playing";
 import { publishCover } from "@/lib/lattice-source";
 import { liveUpdates, onPrefChange } from "@/lib/prefs";
 import { cn, formatDuration, relativeTime } from "@/lib/utils";
@@ -110,19 +110,12 @@ export default function NowPlaying({
     };
     document.addEventListener("visibilitychange", onVisible);
 
-    const onPlayed = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(restart, PLAYED_REFRESH_MS);
-    };
-    document.addEventListener(PLAYED_EVENT, onPlayed);
-
     return () => {
       alive = false;
       refreshRef.current = null;
       inFlight?.abort();
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
-      document.removeEventListener(PLAYED_EVENT, onPlayed);
     };
   }, [live, idle]);
 

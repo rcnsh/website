@@ -124,7 +124,7 @@ Take the next free number and write `NNNN-<slug>.md`, starting `# NNNN. Title`. 
 
 ### Music and the player
 
-- [0100. The site reaches Spotify only through the music-warehouse, with split read and control tokens](0100-site-reaches-spotify-only-through-the-warehouse-with-split-tokens.md)
+- [0100. The site reads Spotify only through the music-warehouse and cannot control playback](0100-site-reads-spotify-only-through-the-warehouse.md)
 - [0101. Warehouse reads throw on failure and cache their schema's output](0101-warehouse-reads-throw-and-cache-schema-output.md)
 - [0102. Warehouse cache windows follow how fast each read's data dates](0102-warehouse-cache-windows-follow-how-fast-data-dates.md)
 - [0103. Album art is requested at the size it is drawn](0103-album-art-is-requested-at-display-size.md)
@@ -133,7 +133,6 @@ Take the next free number and write `NNNN-<slug>.md`, starting `# NNNN. Title`. 
 - [0106. The now-playing contract and freshness logic are split for the bundle and tests](0106-now-playing-contract-module.md)
 - [0107. Now-playing is cached once per colo for 10 seconds](0107-now-playing-is-cached-per-colo.md)
 - [0108. Now-playing falls back to live last played, then stored plays](0108-now-playing-falls-back-to-last-played.md)
-- [0109. Now-playing refreshes once a play from the site has settled](0109-now-playing-refreshes-after-a-play-settles.md)
 - [0110. Now-playing stops claiming to be live after repeated failures](0110-now-playing-stops-claiming-live-after-failures.md)
 - [0111. Now-playing progress is interpolated in the browser between 30s polls](0111-now-playing-progress-is-interpolated-client-side.md)
 - [0112. Now-playing refreshes at the end of a track and retries across a cache window](0112-now-playing-refreshes-at-track-end.md)
@@ -143,9 +142,7 @@ Take the next free number and write `NNNN-<slug>.md`, starting `# NNNN. Title`. 
 - [0116. Now-playing artwork crossfades only after the new cover loads](0116-now-playing-artwork-crossfades-after-load.md)
 - [0117. /now.svg is a pure, GitHub-styled one-line SVG](0117-now-svg-card-is-a-pure-github-styled-svg.md)
 - [0118. /now.svg serves a stored snapshot that knows when its song ends](0118-now-svg-serves-a-stale-snapshot-that-knows-when-the-song-ends.md)
-- [0119. Owner play buttons render for everyone and show only for the owner](0119-owner-play-buttons-render-for-everyone.md)
-- [0120. Owner play passes the warehouse's answer through unretried](0120-owner-play-passes-the-warehouse-answer-through.md)
-- [0121. Track rows use a stretched title link with controls as siblings](0121-track-rows-use-a-stretched-title-link.md)
+- [0121. Track rows use a stretched title link](0121-track-rows-use-a-stretched-title-link.md)
 - [0122. The music explorer renders one range on the server and fetches the rest on demand](0122-music-explorer-fetches-ranges-on-demand.md)
 - [0123. Music explorer controls are underlined text switches](0123-music-explorer-controls-are-underlined-text.md)
 - [0124. Music skeletons mirror their islands' loaded markup](0124-music-skeletons-mirror-loaded-markup.md)

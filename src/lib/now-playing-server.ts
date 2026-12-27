@@ -11,5 +11,4 @@ export const nowPlaying = createNowPlaying({
   },
   now: Date.now,
   waitUntil,
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });

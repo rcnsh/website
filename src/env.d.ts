@@ -4,7 +4,6 @@ interface Secrets {
 	GITHUB_TOKEN: string;
 	BLOG_REPO_TOKEN: string;
 	MUSIC_WAREHOUSE_TOKEN: string;
-	MUSIC_WAREHOUSE_CONTROL_TOKEN: string;
 }
 
 interface Env extends Secrets {}
