@@ -86,7 +86,7 @@ leading 0.86, sized so the surname ends before the cover turns solid.
 ## Layout
 
 - Home opens on the field, full-bleed and one screen tall: name, tagline, bio,
-  the now-playing card, and a caption naming what the triangles are drawing.
+  the now-playing card, and four triangles in the field's levels.
   On a phone the cover runs edge to edge above the name instead of beside it.
 - A ledger follows instead of a tile grid (`LedgerSection`): six numbered
   entries, Writing, Here & now, The year, Selected work, Uses, Elsewhere,

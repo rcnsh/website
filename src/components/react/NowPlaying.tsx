@@ -169,12 +169,10 @@ export default function NowPlaying({
   }, [data, polling, failures]);
 
   const cover = data && "image" in data ? data.image : null;
-  const coverLabel = data && "title" in data ? `${data.title}, ${data.artists}` : "";
-  const coverLive = !idle && data?.state === "playing" && failures < STALE_AFTER_FAILURES;
   useEffect(() => {
     if (!data) return;
-    publishCover(cover ? { image: cover, label: coverLabel, live: coverLive } : null);
-  }, [data, cover, coverLabel, coverLive]);
+    publishCover(cover ? { image: cover } : null);
+  }, [data, cover]);
 
   if (!data) {
     const size = SIZES[layout];

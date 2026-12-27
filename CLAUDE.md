@@ -576,10 +576,6 @@ once per document (`introPlayed`, since the field outlives soft
 navigations): a reload plays it again, coming back by a link does not.
 Reduced motion or Live updates off skip it.
 
-**The caption beside the home field comes from `coverCaption`**
-(`lattice-source.ts`), which tells a live cover (`live` on the published
-`Cover`) from the last one played.
-
 **Dev has two query parameters for the field**, both behind
 `import.meta.env.DEV` and compiled out of production. `?cover=<image url>`
 draws that cover and holds it against the now-playing widget, since local
