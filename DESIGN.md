@@ -59,8 +59,7 @@ page's picture meant drawing that one in the new page's field first, where
 it read as the old page left behind. A change on the same page (the next
 track) still sweeps one picture into the next.
 
-- **Idle:** each triangle breathes a little out of step, and a band of light
-  crosses on the slant every twelve seconds.
+- **Idle:** each triangle breathes a little out of step.
 - **Pointer:** the lattice uncovers itself around the cursor, anywhere on the
   page: in the picture it lifts what is there, and beyond it the empty grid
   shows through the margins and the gaps between tiles while the pointer moves.

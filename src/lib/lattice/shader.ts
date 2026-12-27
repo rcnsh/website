@@ -238,11 +238,7 @@ void main() {
     return;
   }
 
-  // Idle: every triangle breathes a little out of step, and a band of light
-  // crosses on the slant every few seconds.
   float breath = 0.055 * sin(uTime * 0.7 + id * 6.2831);
-  float band = fract(uTime * 0.085) * 1.9 - 0.45;
-  float sweep = 0.22 * (1.0 - smoothstep(0.0, 0.07, abs(n.x * 0.75 + n.y * 0.25 - band)));
 
   // Outside the field there is no picture, so the pointer's own light picks
   // the level: uneven, like the dissolve, and kept to the two dimmest levels,
@@ -253,7 +249,7 @@ void main() {
   // A cover's breath goes into its colour instead (below): added here it is
   // a moving random dither that scrambles the ordered one.
   float cover = (1.0 - kind) * inField;
-  lum = clamp(lum + (breath * (1.0 - cover) + sweep) * lit * inField + near * 0.22 * inField, 0.0, 1.0);
+  lum = clamp(lum + breath * (1.0 - cover) * lit * inField + near * 0.22 * inField, 0.0, 1.0);
 
   // A cover is dithered, so a gradient grades off instead of stepping
   // between the five levels; a glyph's levels are exact.

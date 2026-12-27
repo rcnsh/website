@@ -590,7 +590,7 @@ so the five levels show the tones between them. It is fixed per triangle, so
 nothing shimmers. The idle breath is kept out of a cover's level and
 modulates its colour instead: added to `lum` it is a moving random dither
 that scrambles the ordered one and flips scattered triangles every second.
-The light band and the pointer still add to `lum`. Glyph pictures (`mark`,
+The pointer still adds to `lum`. Glyph pictures (`mark`,
 `text:`, `svg:`) keep `floor(lum * 4.999)`, lit or not.
 
 **The five levels are read from the palette's custom properties** at start,
