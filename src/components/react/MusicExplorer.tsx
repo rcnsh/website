@@ -132,7 +132,10 @@ export default function MusicExplorer({
               disambiguates repeated titles. Switching range replaces the whole
               list, so rows never reorder in place. */}
             {(items as Track[]).map((track, i) => (
-              <li key={`${track.title}-${i}`} className="row-mark group relative flex items-center gap-3.5 py-2.5">
+              <li
+                key={`${track.title}-${i}`}
+                className={cn("relative flex items-center gap-3.5 py-2.5", track.url && "row-mark group")}
+              >
                   <span className="w-5 shrink-0 font-mono text-[11px] tabular-nums text-ink-faint">
                     {String(i + 1).padStart(2, "0")}
                   </span>
@@ -148,19 +151,20 @@ export default function MusicExplorer({
                   ) : (
                     <div className="h-9 w-9 shrink-0 rounded-xs bg-raised" />
                   )}
-                  <span className="min-w-0 flex-1">
-                    <a
-                      href={track.url ?? "#"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block truncate text-[0.9375rem] text-ink transition-colors after:absolute after:inset-0 group-hover:text-brand-alt"
+                  <div className="min-w-0 flex-1">
+                    <SpotifyLink
+                      url={track.url}
+                      className={cn(
+                        "block truncate text-[0.9375rem] text-ink transition-colors group-hover:text-brand-alt",
+                        track.url && "after:absolute after:inset-0",
+                      )}
                     >
                       {track.title}
-                    </a>
+                    </SpotifyLink>
                     <span className="mt-px block truncate text-[12.5px] text-ink-dim">
                       {track.artists}
                     </span>
-                  </span>
+                  </div>
                   {track.durationMs && (
                     <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-faint">
                       {formatDuration(track.durationMs)}
@@ -176,12 +180,7 @@ export default function MusicExplorer({
               repeated names, and the list is replaced wholesale. */}
             {(items as Artist[]).map((artist, i) => (
               <li key={`${artist.name}-${i}`}>
-                <a
-                  href={artist.url ?? "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group block"
-                >
+                <SpotifyLink url={artist.url} className={cn("block", artist.url && "group")}>
                   <div className="aspect-square overflow-hidden rounded-card bg-raised">
                     {artist.image && (
                       <img
@@ -198,7 +197,7 @@ export default function MusicExplorer({
                   <p className="font-mono text-[10.5px] tabular-nums text-ink-faint">
                     {String(i + 1).padStart(2, "0")}
                   </p>
-                </a>
+                </SpotifyLink>
               </li>
             ))}
             {/* biome-ignore-end lint/suspicious/noArrayIndexKey: see above */}
@@ -206,6 +205,23 @@ export default function MusicExplorer({
         )}
       </div>
     </>
+  );
+}
+
+function SpotifyLink({
+  url,
+  className,
+  children,
+}: {
+  url: string | null;
+  className: string;
+  children: React.ReactNode;
+}) {
+  if (!url) return <div className={className}>{children}</div>;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
+      {children}
+    </a>
   );
 }
 
