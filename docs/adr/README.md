@@ -121,6 +121,7 @@ Take the next free number and write `NNNN-<slug>.md`, starting `# NNNN. Title`. 
 - [0097. The guestbook map is static SVG, joined to the ranking by ISO code](0097-map-is-static-svg-joined-to-the-ranking-by-iso-code.md)
 - [0098. Map fill encodes the count by opacity over one accent colour](0098-map-fill-encodes-count-by-opacity.md)
 - [0099. Migration 0002 keeps its name and holds no rows](0099-migration-0002-keeps-its-name-without-rows.md)
+- [0223. GitHub display names are not stored](0223-github-display-names-are-not-stored.md)
 
 ### Music and the player
 
