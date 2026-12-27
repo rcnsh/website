@@ -1,5 +1,7 @@
-# 0114. Now-playing polling follows the Live updates preference and tab visibility
+# 0114. Now-playing polling follows the Live updates preference, tab visibility and attention
 
 The Live updates preference controls polling, not whether the card shows anything: with it off, `NowPlaying` (`src/components/react/NowPlaying.tsx`) makes exactly one request and never polls. The preference is read by a lazy `useState` initialiser, so someone who turned it off never gets the mount poll, and because `lib/prefs` answers true on the server, hydration matches the server markup.
 
 Polling stops while the tab is hidden and restarts immediately on `visibilitychange` to visible, so no requests are spent on an unseen tab and the card is fresh as soon as it is seen.
+
+A visible tab nobody is using still polls, and each poll while nothing plays can cost the music-warehouse Spotify calls from a daily quota shared by every app on the account; one page left open overnight is enough to spend it. So after `AWAY_AFTER_MS` (30 minutes, `src/lib/now-playing.ts`) without interaction, `watchAttention` (`src/lib/attention.ts`) reports the reader away: polling and progress stop, the card keeps its last answer, and the line under it says it is paused. A track that was playing reads "Last known", as after repeated failures (ADR-0110). `scroll` is not an interaction here, since a page can scroll itself. With Live updates off none of this applies, and the one request stays one. The next pointer, key, wheel, touch or visibility event resumes with an immediate request.

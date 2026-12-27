@@ -30,4 +30,6 @@ export const PLAYED_REFRESH_MS = PLAY_SETTLE_MS + 500;
 export const END_RETRY_MS = 3_000;
 export const END_RETRIES = 8;
 
+export const AWAY_AFTER_MS = 30 * 60_000;
+
 export const PLAYED_EVENT = "music:played";

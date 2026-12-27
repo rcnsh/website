@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SpotifyIcon } from "./BrandIcons";
-import { END_RETRIES, END_RETRY_MS, PLAYED_EVENT, PLAYED_REFRESH_MS, type NowPlayingPayload as Payload } from "@/lib/now-playing";
+import { watchAttention } from "@/lib/attention";
+import { AWAY_AFTER_MS, END_RETRIES, END_RETRY_MS, PLAYED_EVENT, PLAYED_REFRESH_MS, type NowPlayingPayload as Payload } from "@/lib/now-playing";
 import { publishCover } from "@/lib/lattice-source";
 import { liveUpdates, onPrefChange } from "@/lib/prefs";
 import { cn, formatDuration, relativeTime } from "@/lib/utils";
@@ -25,15 +26,21 @@ export default function NowPlaying({
   const [failures, setFailures] = useState(0);
 
   const [live, setLive] = useState(liveUpdates);
+  const [away, setAway] = useState(false);
+  const idle = live && away;
+  const polling = live && !away;
 
   useEffect(() => {
     const bindings = new AbortController();
     setLive(liveUpdates());
     onPrefChange("live", () => setLive(liveUpdates()), bindings.signal);
+    watchAttention(AWAY_AFTER_MS, setAway, bindings.signal);
     return () => bindings.abort();
   }, []);
 
   useEffect(() => {
+    if (idle) return;
+
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let inFlight: AbortController | undefined;
@@ -117,10 +124,10 @@ export default function NowPlaying({
       document.removeEventListener("visibilitychange", onVisible);
       document.removeEventListener(PLAYED_EVENT, onPlayed);
     };
-  }, [live]);
+  }, [live, idle]);
 
   useEffect(() => {
-    if (!live || data?.state !== "playing" || failures >= STALE_AFTER_FAILURES) return;
+    if (!polling || data?.state !== "playing" || failures >= STALE_AFTER_FAILURES) return;
 
     const trackKey = `${data.title}|${data.durationMs}`;
 
@@ -166,11 +173,11 @@ export default function NowPlaying({
       clearInterval(tick);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [data, live, failures]);
+  }, [data, polling, failures]);
 
   const cover = data && "image" in data ? data.image : null;
   const coverLabel = data && "title" in data ? `${data.title}, ${data.artists}` : "";
-  const coverLive = data?.state === "playing" && failures < STALE_AFTER_FAILURES;
+  const coverLive = !idle && data?.state === "playing" && failures < STALE_AFTER_FAILURES;
   useEffect(() => {
     if (!data) return;
     publishCover(cover ? { image: cover, label: coverLabel, live: coverLive } : null);
@@ -220,7 +227,7 @@ export default function NowPlaying({
             <p className="text-sm text-ink-dim">
               {data.state === "error" ? "Spotify unavailable" : "Not listening right now"}
             </p>
-            {layout === "page" && <LiveLine live={live} trouble={data.state === "error"} />}
+            {layout === "page" && <LiveLine live={live} idle={idle} trouble={data.state === "error"} />}
           </div>
         </Body>
       </Frame>
@@ -228,14 +235,16 @@ export default function NowPlaying({
   }
 
   const disconnected = failures >= STALE_AFTER_FAILURES;
-  const playing = data.state === "playing" && !disconnected;
+  const playing = data.state === "playing" && !disconnected && !idle;
   const pct = playing ? Math.min((progress / Math.max(data.durationMs, 1)) * 100, 100) : 0;
   const size = SIZES[layout];
 
   const state = disconnected
     ? "Can't reach Spotify — last known"
     : data.state === "playing"
-      ? "Now playing"
+      ? idle
+        ? "Last known"
+        : "Now playing"
       : "Recently played";
 
   return (
@@ -243,7 +252,7 @@ export default function NowPlaying({
       layout={layout}
       label={layout === "page" ? "Right now" : disconnected ? "Last known" : state}
       playing={playing}
-      live={live}
+      live={polling}
       trackUrl={data.url}
     >
       <Body layout={layout}>
@@ -305,7 +314,7 @@ export default function NowPlaying({
             )}
           </div>
 
-          {layout === "page" && <LiveLine live={live} trouble={disconnected} />}
+          {layout === "page" && <LiveLine live={live} idle={idle} trouble={disconnected} />}
         </div>
       </Body>
     </Frame>
@@ -409,14 +418,16 @@ function Bar({ className }: { className: string }) {
   return <span className={cn("placeholder-text", className)} />;
 }
 
-function LiveLine({ live, trouble }: { live: boolean; trouble: boolean }) {
+function LiveLine({ live, idle, trouble }: { live: boolean; idle: boolean; trouble: boolean }) {
   return (
     <p className="mt-3.5 flex items-center gap-2 font-mono text-[11px] text-ink-faint">
       <i
         aria-hidden="true"
-        className={cn("size-1.5 shrink-0 rounded-full", !live ? "bg-ink-faint" : trouble ? "bg-warn" : "bg-ok")}
+        className={cn("size-1.5 shrink-0 rounded-full", !live || idle ? "bg-ink-faint" : trouble ? "bg-warn" : "bg-ok")}
       />
-      {live ? (
+      {idle ? (
+        "Paused while you're away"
+      ) : live ? (
         <span>
           Live · <span className="max-sm:hidden">checks Spotify </span>every {POLL_MS / 1000}s
         </span>

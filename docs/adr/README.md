@@ -138,7 +138,7 @@ Take the next free number and write `NNNN-<slug>.md`, starting `# NNNN. Title`. 
 - [0111. Now-playing progress is interpolated in the browser between 30s polls](0111-now-playing-progress-is-interpolated-client-side.md)
 - [0112. Now-playing refreshes at the end of a track and retries across a cache window](0112-now-playing-refreshes-at-track-end.md)
 - [0113. Now-playing requests never overlap or rewind the bar](0113-now-playing-requests-never-overlap.md)
-- [0114. Now-playing polling follows the Live updates preference and tab visibility](0114-now-playing-polling-follows-live-updates-and-visibility.md)
+- [0114. Now-playing polling follows the Live updates preference, tab visibility and attention](0114-now-playing-polling-follows-live-updates-and-visibility.md)
 - [0115. The now-playing tile keeps one shape across its states](0115-now-playing-tile-keeps-a-fixed-shape.md)
 - [0116. Now-playing artwork crossfades only after the new cover loads](0116-now-playing-artwork-crossfades-after-load.md)
 - [0117. /now.svg is a pure, GitHub-styled one-line SVG](0117-now-svg-card-is-a-pure-github-styled-svg.md)
