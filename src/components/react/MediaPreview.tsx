@@ -213,13 +213,7 @@ function ThumbsNote({ kind, thumbs, base }: { kind: PreviewKind; thumbs?: ThumbS
   return (
     <p className={stored ? "fb-thumbs" : "fb-thumbs live"}>
       <i aria-hidden="true" />
-      {stored
-        ? kind === "video"
-          ? "Poster and filmstrip stored in .thumbs/ for this upload"
-          : "Waveform stored in .thumbs/ for this upload"
-        : kind === "video"
-          ? "No stored thumbs — frames decoded in this browser"
-          : "No stored waveform — drawn in this browser"}
+      {stored ? "Preview stored" : "Preview not stored"}
     </p>
   );
 }

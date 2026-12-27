@@ -422,7 +422,7 @@ function LiveLine({ live, idle, trouble }: { live: boolean; idle: boolean; troub
         "Paused while you're away"
       ) : live ? (
         <span>
-          Live · <span className="max-sm:hidden">checks Spotify </span>every {POLL_MS / 1000}s
+          Live · every {POLL_MS / 1000}s
         </span>
       ) : (
         "Live updates off · as of page load"

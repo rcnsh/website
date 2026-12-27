@@ -1,7 +1,6 @@
 ---
 import Layout from "@/layouts/Layout.astro";
 import PostList from "@/components/PostList.astro";
-import RichText from "@/components/RichText.astro";
 import Cadence from "@/components/writing/Cadence.astro";
 import { formatDate, getPosts, isoDate, postHref, readingTime } from "@/lib/blog";
 import { pageOgHref, pages } from "@/lib/site";
@@ -12,8 +11,6 @@ const posts = await getPosts();
 const latest = posts[0];
 
 const years = [...new Set(posts.map((post) => post.data.pubDate.getFullYear()))];
-
-const description = page.description.replace("RSS feed", "[RSS feed](/rss.xml)");
 
 const minutes = posts.reduce((sum, post) => sum + readingTime(post.body), 0);
 const since = posts.at(-1)?.data.pubDate.getFullYear();
@@ -59,10 +56,6 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
       >
         {page.title}
       </h1>
-      <RichText
-        text={description}
-        class="mt-3 block max-w-[52ch] text-[0.96875rem] leading-[1.65] text-ink-dim max-sm:text-[0.9375rem]"
-      />
       {
         facts.length > 0 && (
           <dl class="mt-auto flex flex-wrap gap-x-8 gap-y-2.5 pt-[26px] max-sm:gap-x-6 max-sm:gap-y-3.5 max-sm:pt-5">

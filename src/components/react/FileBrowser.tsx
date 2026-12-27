@@ -429,7 +429,7 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
       ? `${count(results.length)} of ${count(totalObjects)} objects match`
       : results.length >= 100
         ? "first 100 matches"
-        : plural(results.length, "match")
+        : `${count(results.length)} ${results.length === 1 ? "match" : "matches"}`
     : listing
       ? [folderCount ? plural(folderCount, "folder") : null, plural(fileCount, "file"), formatBytes(folderBytes)]
           .filter(Boolean)
@@ -451,7 +451,7 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
         <nav className="fb-crumbs" aria-label="Folder">
           {searchActive && query.trim().length >= SEARCH_MIN ? (
             <span className="res">
-              Search results in the whole bucket for “<b>{query.trim()}</b>”
+              Results for “<b>{query.trim()}</b>”
             </span>
           ) : (
             <>
@@ -918,9 +918,6 @@ function ParentColumn({
           <span>bucket</span>
         </div>
         <p className="fb-note">
-          Searching every key in the bucket, not just this folder.
-          <br />
-          <br />
           <kbd className="fb-k">esc</kbd> to go back.
         </p>
       </>

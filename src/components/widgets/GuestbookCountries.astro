@@ -66,9 +66,7 @@ const nameOf = (code: string) => countryNames.get(code) ?? code;
 {
   unplaced > 0 && (
     <p class="mt-auto pt-5 text-[0.75rem] leading-[1.55] text-ink-faint">
-      {unplaced} {unplaced === 1 ? "signature has" : "signatures have"} no country listed: older
-      entries predate the column, and a country with only a couple of signers is left off so no
-      one can be singled out.
+      Countries with only a couple of signers aren't listed.
     </p>
   )
 }

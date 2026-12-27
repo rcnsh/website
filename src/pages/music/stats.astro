@@ -146,7 +146,6 @@ const pastYears = years.slice(0, -1).join(" ");
             <span class="label">On repeat</span>
             <span class="ml-auto font-mono text-[11px] text-ink-dim">Last 14 days</span>
           </div>
-          <p data-year-note class="-mt-2 mb-3 font-mono text-[11px] text-ink-dim">Always the last two weeks, whichever year is picked.</p>
           <ol class="divide-y divide-line-soft border-t border-line-soft">
             {
               Array.from({ length: 6 }).map(() => (
@@ -384,7 +383,6 @@ const pastYears = years.slice(0, -1).join(" ");
             <span class="label shrink-0 whitespace-nowrap">Newcastle → Singapore</span>
             <span class="ml-auto font-mono text-[11px]"><span class="placeholder-text w-24" /></span>
           </div>
-          <p data-year-note class="-mt-2 mb-3 font-mono text-[11px] text-ink-dim">Always the months either side of the move, whichever year is picked.</p>
           <ul class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]">
             {
               [0, 1].map(() => (
@@ -421,7 +419,6 @@ const pastYears = years.slice(0, -1).join(" ");
 
 <style is:global>
   html:not([data-stats-year]) [data-year]:not([data-year="all"]),
-  html:not([data-stats-year]) [data-year-note],
   html[data-stats-year] [data-year]:not([data-year-match]),
   html:not([data-stats-year]) [data-skel-years]:not([data-skel-years~="all"]),
   html[data-stats-year] [data-skel-years]:not([data-year-match]) {

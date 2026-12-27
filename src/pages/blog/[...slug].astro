@@ -44,7 +44,6 @@ const details = [
   ...(post.data.updatedDate ? [{ term: "Updated", value: formatDate(post.data.updatedDate) }] : []),
   { term: "Reading", value: `${minutes} min` },
   { term: "Words", value: words.toLocaleString("en-GB") },
-  { term: "Status", value: post.data.draft ? "Draft" : "Published" },
 ];
 ---
 
@@ -114,27 +113,11 @@ const details = [
           details.map((d) => (
             <>
               <dt class="text-ink-faint">{d.term}</dt>
-              <dd
-                class:list={[
-                  "text-right tabular-nums",
-                  d.value === "Draft" ? "text-brand-alt" : "text-ink",
-                ]}
-              >
-                {d.value}
-              </dd>
+              <dd class="text-right tabular-nums text-ink">{d.value}</dd>
             </>
           ))
         }
       </dl>
-      {
-        post.data.draft && (
-          <p class="mt-[18px] border-t border-line-soft pt-3.5 text-[0.78125rem] leading-normal text-ink-faint">
-            <b class="font-medium text-brand-alt">Draft.</b> Renders under{" "}
-            <code class="font-mono">astro dev</code> only; left out of the production
-            build and both feeds.
-          </p>
-        )
-      }
     </aside>
 
     <div

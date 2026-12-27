@@ -25,7 +25,7 @@
   "pages": {
     "blog": {
       "title": "Writing",
-      "description": "Posts on software and side projects: build write-ups and reverse engineering. RSS feed.",
+      "description": "Posts on software and side projects: build write-ups and reverse engineering.",
       "feedDescription": "Posts on software and side projects, by Jacob Wiltshire."
     },
     "uses": {

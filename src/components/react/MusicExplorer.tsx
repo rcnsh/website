@@ -89,11 +89,6 @@ export default function MusicExplorer({
     <>
       <div className="mb-4 flex min-h-4 items-center gap-2.5">
         <h2 className="label">Top</h2>
-        {items.length > 0 && (
-          <span className="ml-auto whitespace-nowrap font-mono text-[11px] text-ink-faint">
-            {items.length} {view} · {RANGES.find((option) => option.id === range)?.label}
-          </span>
-        )}
       </div>
 
       <div className="mb-[18px] flex flex-wrap items-baseline gap-x-6 gap-y-3 font-mono text-xs">

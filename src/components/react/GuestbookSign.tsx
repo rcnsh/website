@@ -84,7 +84,7 @@ function SignedOut({ placeholder = false }: { placeholder?: boolean }) {
   const label = (
     <>
       <GithubIcon className="h-4 w-4 shrink-0" />
-      Sign in with GitHub to leave a message
+      Sign in with GitHub
     </>
   );
   return (
