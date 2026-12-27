@@ -1,20 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { needsFullLoad, SERVER_PAGES } from "./server-pages.ts";
 
 const PAGES = join(import.meta.dirname, "..", "pages");
 
 test("SERVER_PAGES is exactly the .astro pages that opt out of prerendering", async () => {
-  const files = (await readdir(PAGES, { recursive: true })).filter(
-    (file) => file.endsWith(".astro") && !file.startsWith("api"),
-  );
+  const files = (await readdir(PAGES, { recursive: true })).filter((file) => file.endsWith(".astro"));
   const found: string[] = [];
   for (const file of files) {
     const source = await readFile(join(PAGES, file), "utf8");
     if (/export const prerender\s*=\s*false/.test(source)) {
-      found.push(`/${relative(PAGES, join(PAGES, file)).replace(/(\/index)?\.astro$/, "")}`);
+      found.push(`/${file.replace(/(\/index)?\.astro$/, "")}`);
     }
   }
   assert.deepEqual(found.sort(), [...SERVER_PAGES].sort());

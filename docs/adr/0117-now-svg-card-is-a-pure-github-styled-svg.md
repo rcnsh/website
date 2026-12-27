@@ -4,4 +4,4 @@
 
 The card uses GitHub's own text colours (`COLOURS`: light `#1f2328` / `#59636e`, dark `#f0f6fc` / `#9198a1`) so the line reads as part of the README it sits in.
 
-An SVG cannot measure its own text, so the width is estimated at `CHAR_WIDTH` = 8px per character at a 14px font (`FONT_SIZE`). 8px is wider than the average glyph at that size, so the box over-fits rather than clipping the text. Titles and artists are clipped to `MAX_FIELD` (48) characters.
+An SVG cannot measure its own text, so the width is estimated per code point at a 14px font (`FONT_SIZE`): `WIDE_CHAR_WIDTH` = 15px for full-width characters and emoji, `CHAR_WIDTH` = 8px for the rest. Both are wider than the average glyph of their kind, so the box normally over-fits; a long all-caps title can still run slightly over. Titles and artists are clipped to `MAX_FIELD` (48) code points.

@@ -33,7 +33,7 @@ describe("first lines", () => {
 
   test("caps the line count and the line length", () => {
     const many = Array.from({ length: 50 }, (_, i) => String(i)).join("\n");
-    assert.equal(firstLines(bytes(many), false, 5)?.length, 5);
+    assert.equal(firstLines(bytes(many), false)?.length, 20);
     const [long] = firstLines(bytes("x".repeat(500)), false) ?? [];
     assert.equal(long.length, 241);
     assert.ok(long.endsWith("…"));

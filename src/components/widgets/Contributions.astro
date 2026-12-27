@@ -29,7 +29,7 @@ if (data) {
     if (!first) return;
     const month = new Date(first.date).getUTCMonth();
     if (month !== previous && index < data.weeks.length - 1) {
-      monthStarts.push({ index, label: MONTHS[month]! });
+      monthStarts.push({ index, label: MONTHS[month] });
       previous = month;
     }
   });
@@ -43,7 +43,7 @@ const monthLabels = monthStarts.filter((start, position) => {
 const summary = data ? summarise(data.weeks) : null;
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const weekCount = data?.weeks.length ?? 53;
-const weeks = data?.weeks ?? (pending ? Array.from({ length: weekCount }, () => []) : []);
+const weeks = data?.weeks ?? Array.from({ length: weekCount }, () => []);
 const facts = [
   { label: "contributions", value: data && data.total.toLocaleString("en-GB") },
   { label: "longest streak", value: summary && `${summary.longestStreak} day${summary.longestStreak === 1 ? "" : "s"}` },
@@ -57,7 +57,7 @@ const facts = [
   data-contrib-pending={pending || undefined}
 >
   {
-    (data && summary) || pending ? (
+    data || pending ? (
       <>
         <dl class="mb-6 flex flex-wrap gap-x-10 gap-y-4 xl:row-span-2 xl:mb-0 xl:grid xl:grid-cols-2 xl:content-center xl:gap-x-8 xl:gap-y-6">
           {facts.map((fact) => (
@@ -68,7 +68,6 @@ const facts = [
           ))}
         </dl>
 
-        {/* prettier-ignore */}
         <div
           data-contrib-scroller={pending ? undefined : ""}
           data-lattice-quiet
@@ -149,29 +148,6 @@ const facts = [
 </div>
 
 <style>
-  [data-level="0"] {
-    background: var(--color-raised);
-  }
-  [data-level="1"] {
-    background: color-mix(in oklab, var(--color-brand-deep) 40%, var(--color-raised));
-  }
-  [data-level="2"] {
-    background: color-mix(in oklab, var(--color-brand-deep) 65%, var(--color-raised));
-  }
-  [data-level="3"] {
-    background: var(--color-brand-deep);
-  }
-  [data-level="4"] {
-    background: var(--color-brand);
-  }
-
-  [data-point="up"] {
-    clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  }
-  [data-point="down"] {
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
-  }
-
   [data-contrib-day]:hover {
     background: var(--color-ink);
   }
@@ -182,9 +158,6 @@ const facts = [
   import { onPage } from "@/lib/page-lifecycle";
 
   function initScroller(scroller: HTMLElement, signal: AbortSignal) {
-    if (scroller.hasAttribute("data-contrib-ready")) return;
-    scroller.setAttribute("data-contrib-ready", "");
-
     const sync = () => {
       const { left, right } = edgeFade(
         scroller.scrollLeft,
@@ -204,13 +177,12 @@ const facts = [
 
     const tip = scroller.parentElement?.querySelector<HTMLElement>("[data-contrib-tip]");
     if (tip) {
-      const resting = tip.textContent;
       scroller.addEventListener("pointerover", (event) => {
         const day = (event.target as HTMLElement).dataset.contribDay;
         if (day) tip.textContent = day;
       });
       scroller.addEventListener("pointerleave", () => {
-        tip.textContent = resting;
+        tip.textContent = "";
       });
     }
   }

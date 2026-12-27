@@ -4,7 +4,7 @@ const EVENT = "rcn:pref";
 
 export type PrefKey = "live" | "motion";
 
-export function readPref(key: PrefKey): string | null {
+function readPref(key: PrefKey): string | null {
   try {
     return localStorage.getItem(`rcn:${key}`);
   } catch {
@@ -12,7 +12,7 @@ export function readPref(key: PrefKey): string | null {
   }
 }
 
-export function writePref(key: PrefKey, value: string | null) {
+function writePref(key: PrefKey, value: string | null) {
   try {
     if (value === null) localStorage.removeItem(`rcn:${key}`);
     else localStorage.setItem(`rcn:${key}`, value);

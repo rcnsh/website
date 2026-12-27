@@ -76,6 +76,16 @@ describe("a visitor", () => {
     assert.equal(files.getSnapshot().rootError, false);
     assert.equal(files.getSnapshot().stats, null);
   });
+
+  test("in lazy mode a folder link without its slash opens the folder once its parent is listed", async () => {
+    const { fetch } = fakeFetch({ "/api/files/list": () => json({ folders: ["album"], files: [] }) });
+    const { files } = source({ fetch, initial: ROOT });
+    assert.deepEqual(files.getSnapshot().locate("", "audio"), { prefix: "audio/", file: null });
+    assert.deepEqual(files.getSnapshot().locate("", "key.asc"), { prefix: "", file: "key.asc" });
+    assert.deepEqual(files.getSnapshot().locate("audio/", "audio/album"), { prefix: "audio/", file: "audio/album" });
+    await files.load("audio/");
+    assert.deepEqual(files.getSnapshot().locate("audio/", "audio/album"), { prefix: "audio/album/", file: null });
+  });
 });
 
 describe("the owner upgrade", () => {
@@ -135,7 +145,6 @@ describe("the owner upgrade", () => {
 
 describe("the hold settles, once, whatever the answer", () => {
   const answers: [string, Route][] = [
-    ["owner: false", () => json({ owner: false })],
     ["an error status", () => json({ owner: true, error: "Unavailable" }, 502)],
     [
       "a fetch error",
@@ -161,14 +170,6 @@ describe("the hold settles, once, whatever the answer", () => {
       assert.equal(view.listing("secret/"), undefined);
     });
   }
-
-  test("however often it is asked, as a remount does", async () => {
-    const { fetch, calls } = fakeFetch({ "/api/files/visibility": () => json({ owner: false }) });
-    const { files, settled } = source({ fetch, tree: VISITOR_TREE });
-    await Promise.all([files.checkAccess(), files.checkAccess()]);
-    assert.deepEqual(settled, [false]);
-    assert.equal(calls.length, 1);
-  });
 });
 
 describe("listings", () => {
@@ -180,7 +181,6 @@ describe("listings", () => {
     await files.load("");
     assert.deepEqual(calls, ["GET /api/files/list?prefix=audio%2F"]);
     assert.deepEqual(files.getSnapshot().listing("audio/"), VISITOR_TREE["audio/"]);
-    assert.equal(files.getSnapshot().loading("audio/"), false);
   });
 
   test("a failed folder waits for a retry", async () => {

@@ -16,9 +16,7 @@ const { kinds, hidden, ownerSlots } = Astro.props;
   class="tile animate-rise col-span-12 flex flex-col [animation-delay:.03s]"
   aria-labelledby="files-usage"
 >
-  <div class="mb-4 flex min-h-4 items-center gap-2.5">
-    <h2 id="files-usage" class="label">By type</h2>
-  </div>
+  <h2 id="files-usage" class="label mb-4">By type</h2>
 
   {
     kinds ? (

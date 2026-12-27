@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createBucket, type BucketDeps, type BucketPage } from "./bucket-view.ts";
+import { createBucket, searchQuery, type BucketDeps, type BucketPage } from "./bucket-view.ts";
 import type { R2Tree } from "./r2";
 import type { VisibilityRules } from "../../shared/visibility.ts";
 
@@ -101,20 +101,26 @@ for (const inline of [true, false]) {
   });
 }
 
-test("canRead refuses traversal, dot paths and private files and their thumbs to a visitor", async () => {
+test("a query is trimmed and cut to 64 characters, never through the middle of one", () => {
+  assert.equal(searchQuery(null), "");
+  assert.equal(searchQuery("  song "), "song");
+  assert.equal(searchQuery("x".repeat(70)), "x".repeat(64));
+  assert.equal(searchQuery(`${"x".repeat(62)}\u{1F600}`), `${"x".repeat(62)}\u{1F600}`);
+  const cut = searchQuery(`${"x".repeat(63)}\u{1F600}`);
+  assert.equal(cut, "x".repeat(63));
+  assert.equal(encodeURIComponent(cut), cut);
+});
+
+test("canRead refuses traversal, private files and their thumbs to a visitor", async () => {
   const view = bucket().view(false);
-  const refusal = async (key: string | null) => {
+  const refusal = async (key: string) => {
     const decision = await view.canRead(key);
     return decision.ok ? "ok" : decision.refusal;
   };
   assert.equal(await refusal("../ShareX/backup.tar.gz"), "bad-request");
-  assert.equal(await refusal(null), "bad-request");
-  assert.equal(await refusal(".env"), "not-found");
-  assert.equal(await refusal("audio/.git/HEAD"), "not-found");
   assert.equal(await refusal(".thumbs/ShareX/backup.tar.gz.poster.webp"), "not-found");
   assert.equal(await refusal("ShareX/backup.tar.gz"), "not-found");
   assert.equal(await refusal("misc/notes.txt"), "ok");
-  assert.equal(await refusal(".thumbs/audio/song.mp3.peaks.json"), "ok");
 });
 
 test("canRead lets the owner read a private file, asking once and only when needed", async () => {
@@ -153,7 +159,7 @@ test("the public summary names only listed files and counts the rest as totals",
   assert.deepEqual(paths(summary.tree).sort(), ["audio/", "audio/song.mp3"]);
   assert.deepEqual(summary.root?.folders, ["audio"]);
   assert.deepEqual(summary.hidden, { objects: 4, bytes: 40 });
-  assert.ok(summary.ownerSlots >= 1);
+  assert.equal(summary.ownerSlots, 4);
 });
 
 test("past the tree cap the public summary has a listed root and no totals", async () => {

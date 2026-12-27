@@ -19,64 +19,60 @@ const desk = pluggedIn(groups);
 const irl = groups[0];
 ---
 
-{
-  driver && irl && (
-    <section
-      class:list={["tile insp", className]}
-      aria-labelledby="uses-in-h"
-      data-uses-inspector
-      data-default-art={driver.art}
-    >
-      <div class="mb-4 flex min-h-4 items-center gap-2.5">
-        <h2 class="label" id="uses-in-h" data-in-heading>
-          Daily driver
-        </h2>
-        <span class="ml-auto font-mono text-[0.6875rem] tabular-nums text-ink-faint" data-in-pos>
-          {position(0, irl.items.length)}
-        </span>
-      </div>
+<section
+  class:list={["tile insp", className]}
+  aria-labelledby="uses-in-h"
+  data-uses-inspector
+  data-default-art={driver.art}
+>
+  <div class="mb-4 flex min-h-4 items-center gap-2.5">
+    <h2 class="label" id="uses-in-h" data-in-heading>
+      Daily driver
+    </h2>
+    <span class="ml-auto font-mono text-[0.6875rem] tabular-nums text-ink-faint" data-in-pos>
+      {position(0, irl.items.length)}
+    </span>
+  </div>
 
-      <div class="in-body" data-in-body>
-        <div class="in-art" data-in-art>
-          <UsesArt name={driver.art} />
-        </div>
-        <div class="flex min-w-0 flex-col gap-1.5">
-          <span class="label" data-in-group>{irl.title}</span>
-          <b class="font-mono text-[1.1875rem] font-semibold leading-tight tracking-tight text-ink max-[640px]:text-[1.0625rem]" data-in-name>
-            {driver.name}
-          </b>
-          <span class="min-h-[1lh] font-mono text-xs text-ink-dim" data-in-detail>
-            {driver.detail}
-          </span>
-        </div>
-      </div>
+  <div class="in-body" data-in-body>
+    <div class="in-art" data-in-art>
+      <UsesArt name={driver.art} />
+    </div>
+    <div class="flex min-w-0 flex-col gap-1.5">
+      <span class="label" data-in-group>{irl.title}</span>
+      <b class="font-mono text-[1.1875rem] font-semibold leading-tight tracking-tight text-ink max-[640px]:text-[1.0625rem]" data-in-name>
+        {driver.name}
+      </b>
+      <span class="min-h-[1lh] font-mono text-xs text-ink-dim" data-in-detail>
+        {driver.detail}
+      </span>
+    </div>
+  </div>
 
-      <div class="in-foot font-mono text-[0.6875rem] text-ink-faint">
-        <div class="flex w-full items-center gap-2" data-in-plugged hidden={desk.length === 0}>
-          <span class="mr-auto">Plugged in</span>
-          <ul class="flex gap-2" aria-label="Plugged in">
-            {desk.map((item) => (
-              <li class="mini" data-mini={item.art} title={item.name}>
-                <UsesArt name={item.art} />
-                <span class="sr-only">{item.name}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div class="flex w-full min-w-0 items-center gap-2" data-in-link hidden>
-          <span>Opens</span>
-          <a
-            class="go ml-auto truncate text-brand-alt underline decoration-line-strong underline-offset-[3px] hover:decoration-brand"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-in-href
-          >its site</a>
-        </div>
-      </div>
-    </section>
-  )
-}
+  <div class="in-foot font-mono text-[0.6875rem] text-ink-faint">
+    <div class="flex w-full items-center gap-2" data-in-plugged hidden={desk.length === 0}>
+      <span class="mr-auto">Plugged in</span>
+      <ul class="flex gap-2" aria-label="Plugged in">
+        {desk.map((item) => (
+          <li class="mini" data-mini={item.art} title={item.name}>
+            <UsesArt name={item.art} />
+            <span class="sr-only">{item.name}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <div class="flex w-full min-w-0 items-center gap-2" data-in-link hidden>
+      <span>Opens</span>
+      <a
+        class="ml-auto truncate text-brand-alt underline decoration-line-strong underline-offset-[3px] hover:decoration-brand"
+        href="#"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-in-href
+      >its site</a>
+    </div>
+  </div>
+</section>
 
 <script>
   import { onPage } from "@/lib/page-lifecycle";
@@ -235,10 +231,6 @@ const irl = groups[0];
     border-top: 1px solid var(--color-line-soft);
   }
 
-  .in-foot > [hidden] {
-    display: none;
-  }
-
   .mini {
     display: grid;
     place-items: center;
@@ -253,10 +245,16 @@ const irl = groups[0];
       color 0.2s;
   }
 
-  .mini:hover,
   .mini.on {
     border-color: var(--color-line-strong);
     color: var(--color-ink);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .mini:hover {
+      border-color: var(--color-line-strong);
+      color: var(--color-ink);
+    }
   }
 
   .mini :global(svg) {

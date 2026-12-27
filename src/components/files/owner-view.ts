@@ -37,7 +37,6 @@ const HOLD_LIMIT_MS = 5000;
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
 
 function startOwnerHold(): void {
-  if (!hasOwnerHint()) return;
   document.documentElement.dataset[HOLD] = "";
   holdTimer = setTimeout(releaseOwnerHold, HOLD_LIMIT_MS);
 }
@@ -51,7 +50,7 @@ export function holdOwnerViewOnFiles(): void {
   onPage((signal) => {
     if (!document.querySelector("[data-files-page]")) return;
     const owner = hasOwnerHint();
-    startOwnerHold();
+    if (owner) startOwnerHold();
     signal.addEventListener("abort", forgetOwnerView);
     addEventListener(
       "pageshow",

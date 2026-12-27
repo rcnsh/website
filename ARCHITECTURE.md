@@ -12,14 +12,15 @@ live arrives one of two ways:
 
 - **server islands** — `<Widget server:defer>` in a prerendered page. The shell
   is static; the island renders on the Worker and is fetched from
-  `/_server-islands/*`. Used for the home page tiles, the music page stats, the
-  file browser's root and the guestbook map.
-- **dynamic routes** — `export const prerender = false`. `/guestbook` and
-  everything under `src/pages/api/`.
+  `/_server-islands/*`. Used for the home page figures, the stats on `/music`
+  and `/music/stats`, the file browser's root and the guestbook's map, totals,
+  countries and entries.
+- **dynamic routes** — `export const prerender = false`. `/blog/edit`,
+  `/now.svg` and everything under `src/pages/api/`.
 
-Client JS is React islands (`client:load` / `idle` / `visible`) in
+Client JS is React islands (`client:load` / `idle`) in
 `src/components/react/`, plus small inline scripts in `.astro` components.
-There is no client router: `<ClientRouter />` breaks the CSP, see `CLAUDE.md`.
+`<ClientRouter />` runs on prerendered pages only, see `CLAUDE.md`.
 
 `build.format: "file"` and `trailingSlash: "never"` give `/blog/some-post`
 rather than `/blog/some-post/`.
@@ -32,15 +33,18 @@ File-based, under `src/pages/`.
 | --- | --- | --- |
 | `/` | static + islands | tiles: now playing, stats, contributions, repos, files, guestbook |
 | `/blog`, `/blog/[...slug]` | static | from the `blog` content collection |
+| `/blog/edit`, `/api/blog/post` | dynamic | owner-only post editor, commits to `main` |
 | `/rss.xml`, `/feed.json` | static | feeds |
 | `/music` | static + islands | now playing, listening stats, top tracks/artists, recent |
+| `/music/stats` | static + islands | streaks, on repeat, time of day, top over time |
+| `/now.svg` | dynamic | now-playing card for a GitHub README |
 | `/files` | static + island | file browser |
-| `/guestbook` | dynamic | reads the session, takes the form post |
+| `/guestbook` | static + islands | who is reading comes from `/api/guestbook/signer` |
 | `/uses` | static | from `site.json` |
 | `/shell-fs.json` | static | the command palette shell's filesystem |
 | `/api/auth/*` | dynamic | `login`, `callback`, `logout` |
-| `/api/guestbook/*` | dynamic | `list` (pagination), `delete` |
-| `/api/files/*` | dynamic | `list`, `search`, `meta`, `thumbs`, `download` |
+| `/api/guestbook/*` | dynamic | `list` (pagination), `sign`, `signer`, `delete` |
+| `/api/files/*` | dynamic | `list`, `search`, `meta`, `thumbs`, `download`, `visibility` |
 | `/api/spotify/*` | dynamic | `now-playing`, `top` |
 
 ## Request path
@@ -66,8 +70,8 @@ Read through `import { env } from "cloudflare:workers"`. Configured in
 
 | Binding | Used by |
 | --- | --- |
-| `DB` (D1) | `src/lib/db/` — Drizzle client and schema. Tables `guestbook`, `sessions` |
-| `BUCKET` (R2) | `src/lib/r2.ts`, `src/lib/media.ts`, `/api/files/*` |
+| `DB` (D1) | `src/lib/db/` — Drizzle client and schema. Tables `guestbook`, `sessions`, `file_visibility` |
+| `BUCKET` (R2) | `src/lib/bucket.ts`, `/api/files/*` |
 | `CACHE` (KV) | `src/lib/cache.ts` |
 | `*_BUDGET` (rate limit) | `src/lib/throttle.ts` |
 
@@ -79,7 +83,8 @@ refreshed behind the response with `waitUntil`. A loader failure keeps the
 stale value, so loaders must throw rather than return empty.
 `src/lib/coalesce.ts` collapses concurrent loads of one key in an isolate.
 
-On top of that: the edge caches server islands as a class (middleware), and
+On top of that: server islands carry one public `Cache-Control` as a class
+(middleware), and
 `/api/guestbook/list`, `/api/files/search` and `/api/spotify/now-playing` use
 the Cache API. Which surface is cached where, and why, is in
 [`docs/abuse.md`](docs/abuse.md).
@@ -88,7 +93,7 @@ Every outbound `fetch` carries `deadline()` from `src/lib/upstream.ts`.
 
 ## Guestbook and sign-in
 
-GitHub OAuth, hand-rolled in `src/lib/auth.ts`. No library, no scopes.
+GitHub OAuth, hand-rolled in `src/lib/auth.ts`. One provider and no scopes, so no library.
 
 ```
 /api/auth/login     → state cookie, redirect to GitHub
@@ -98,11 +103,10 @@ GitHub OAuth, hand-rolled in `src/lib/auth.ts`. No library, no scopes.
 
 - sessions are a random 256-bit token in an `httpOnly` cookie; D1 stores only
   its SHA-256. 30 days, extended on use past halfway.
-- expired rows are swept on a 1-in-50 sample of `getSession()` calls, since the
-  adapter's entry has no hook for a cron trigger.
+- expired rows are swept by a daily Cron Trigger (`src/worker.ts`).
 - the owner is matched on `OWNER_GITHUB_ID`, the numeric id, not the login.
 
-Signing is a plain form post to `/guestbook` itself, then post/redirect/get.
+Signing is a plain form post to `/api/guestbook/sign`, then post/redirect/get.
 Checks in order: signed in, non-empty, length (`site.json`), profanity
 (`src/lib/profanity.ts`), one message a day. The signer's country comes from
 `request.cf.country` and feeds the map. Deletes go through
@@ -114,11 +118,13 @@ Reads are in `src/lib/guestbook.ts`: keyset pagination on
 
 ## Files
 
-The public file area is the R2 bucket, served straight from its custom domain
-(`PUBLIC_BUCKET_URL`), so downloads never reach the Worker. The site only lists
-and previews; uploads happen outside it.
+Files live in an R2 bucket. `upload.rcn.sh` (`PUBLIC_BUCKET_URL`) is a separate
+Worker, `workers/upload`, that serves them and refuses private folders; private
+files reach the owner through `/api/files/download`. The site only lists and
+previews; uploads happen outside it.
 
-- `src/lib/r2.ts` walks the bucket into a packed tree cached in KV.
+- `src/lib/bucket-view.ts` walks the bucket into a packed tree cached in KV and
+  filters it per reader; `src/lib/bucket.ts` binds it to R2, KV and D1.
   `FilesRoot` inlines it when small enough, else `FileBrowser.tsx` lazy-loads
   one directory at a time from `/api/files/list`.
 - `/api/files/search` searches the cached tree.
@@ -159,12 +165,12 @@ Both read the "live updates" switch in the settings menu (`src/lib/prefs.ts`,
 ## GitHub
 
 `src/lib/github.ts` reads the profile, repos and the contribution calendar (GraphQL,
-needs `GITHUB_TOKEN`) for `GITHUB_USERNAME`, all through `cached()`.
+needs `GITHUB_TOKEN`) for `accounts.github` in `site.json`, all through `cached()`.
 
 ## Content
 
 - `src/content/blog/*.md` — the `blog` collection, schema in
-  `src/content.config.ts`. Drafts render in dev only (`src/lib/blog.ts`).
+  `src/lib/post-source.ts`. Drafts render in dev only (`src/lib/blog.ts`).
 - `src/content/site.json` — every bit of site text, validated by
   `src/lib/site.ts` at build time.
 - `src/lib/shell-fs.ts` builds a virtual filesystem from both, prerendered to
@@ -194,24 +200,11 @@ src/lib/auth.ts           OAuth + sessions
 src/lib/cache.ts          KV stale-while-revalidate
 src/lib/throttle.ts       rate-limit buckets
 src/lib/db/schema.ts      D1 schema (Drizzle)
-src/lib/r2.ts             bucket tree
-src/lib/spotify.ts        music-warehouse client
+src/lib/bucket-view.ts    bucket tree, per reader
+src/lib/warehouse.ts      music-warehouse client
 src/lib/github.ts         GitHub client
 src/lib/site.ts           site.json schema
 shared/security.ts        CSP and headers, used by Worker and scripts
 shared/inline-scripts.ts  inline scripts whose hashes go in the CSP
 migrations/               D1 migrations, from drizzle-kit
 ```
-
-## Decisions
-
-- **static first.** Prerendered requests are free; only islands and API routes
-  are billed. `limits.cpu_ms` and the rate-limit budgets bound the rest.
-- **no Spotify credential here.** The warehouse owns the grant, so this site
-  has no refresh token to keep alive or leak.
-- **hand-rolled OAuth.** One provider and no scopes, so no library.
-- **share cards at build time**, not on request: sharp and fonts do not run in
-  workerd.
-- **two CSPs on prerendered pages**, `_headers` and Astro's hashed `<meta>`;
-  what runs is their intersection. See `CLAUDE.md` before changing either.
-- **server islands are cached as a class**, so none may read the session.

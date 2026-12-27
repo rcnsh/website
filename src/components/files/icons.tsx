@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import type { FileKind } from "@/lib/files-nav";
 
-type IconProps = { size?: number; strokeWidth?: number; className?: string };
+type IconProps = { size?: number; strokeWidth?: number };
 
 function Svg({
   size = 16,
   strokeWidth = 1.8,
-  className,
   fill = "none",
   children,
 }: IconProps & { fill?: string; children: ReactNode }) {
@@ -20,9 +19,7 @@ function Svg({
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={className}
       aria-hidden="true"
-      focusable="false"
     >
       {children}
     </svg>

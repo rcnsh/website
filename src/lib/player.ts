@@ -98,7 +98,7 @@ function place(): void {
 export function play(track: PlayerTrack, at?: number): void {
   const el = element();
   if (snapshot.track?.key !== track.key || snapshot.failed) {
-    load(track, at ?? 0, true);
+    load(track, at ?? 0);
   } else if (at !== undefined) {
     seek(at);
   }
@@ -107,12 +107,12 @@ export function play(track: PlayerTrack, at?: number): void {
   place();
 }
 
-function load(track: PlayerTrack, at: number, paused: boolean): void {
+function load(track: PlayerTrack, at: number): void {
   const el = element();
   pendingSeek = at > 0 ? at : null;
   el.poster = track.kind === "video" ? (track.poster ?? "") : "";
   el.src = track.url;
-  update({ track, paused, time: at, duration: 0, failed: false });
+  update({ track, paused: true, time: at, duration: 0, failed: false });
   syncSession();
 }
 
@@ -187,7 +187,7 @@ export function startPlayer(host: ShadowRoot): void {
 function save(): void {
   try {
     if (!snapshot.track || snapshot.failed || !media) {
-      sessionStorage.removeItem(SAVED_PLAYBACK_KEY);
+      forgetSaved();
       return;
     }
     const saved: SavedPlayback = {
@@ -218,7 +218,7 @@ function restore(): void {
     return;
   }
   if (snapshot.track?.key === saved.track.key && !snapshot.failed) seek(saved.time);
-  else load(saved.track, saved.time, true);
+  else load(saved.track, saved.time);
   if (saved.paused) media?.pause();
   else void element().play().catch(() => {});
   place();

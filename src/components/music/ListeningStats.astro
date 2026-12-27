@@ -1,14 +1,10 @@
 ---
 import { getRecentTracks } from "@/lib/spotify";
-import { RECENT_WINDOW, summarise, type ListeningSummary } from "@/lib/listening";
+import { RECENT_WINDOW, summarise } from "@/lib/listening";
+import { islandData } from "@/lib/music-stats";
 import { relativeTime } from "@/lib/utils";
 
-let summary: ListeningSummary | null = null;
-try {
-  summary = summarise(await getRecentTracks(RECENT_WINDOW));
-} catch (error) {
-  console.error("[music] listening stats island failed", error);
-}
+const summary = await islandData("[music] listening stats", getRecentTracks(RECENT_WINDOW).then(summarise));
 
 const facts = summary
   ? [

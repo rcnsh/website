@@ -1,4 +1,5 @@
 ---
+import CoverThumb from "@/components/music/CoverThumb.astro";
 import { getRecentTracks } from "@/lib/spotify";
 import { RECENT_WINDOW } from "@/lib/listening";
 import { ordinal } from "@/lib/music-stats-view";
@@ -31,23 +32,12 @@ function playLabel(track: (typeof tracks)[number]): string | null {
       {tracks.map((track) => {
         const label = playLabel(track);
         return (
-          <li class="row-mark group relative flex items-center gap-3.5 py-[9px]">
-            {track.image ? (
-              <img
-                src={track.image}
-                alt=""
-                width={32}
-                height={32}
-                loading="lazy"
-                class="h-8 w-8 shrink-0 rounded-xs bg-raised object-cover"
-              />
-            ) : (
-              <div class="h-8 w-8 shrink-0 rounded-xs bg-raised" />
-            )}
+          <li class="row-mark group flex items-center gap-3.5 py-[9px]">
+            <CoverThumb src={track.image} size={32} class="h-8 w-8" />
 
             <span class="min-w-0 flex-1">
               <a
-                href={track.url ?? "#"}
+                href={track.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 class="block truncate text-[14.5px] text-ink transition-colors after:absolute after:inset-0 group-hover:text-brand-alt"

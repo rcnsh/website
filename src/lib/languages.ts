@@ -13,7 +13,7 @@ const COLOURS: Record<string, string> = {
   C: "#8d8d8d",
 };
 
-export const NEUTRAL_DOT = "#807a73";
+const NEUTRAL_DOT = "#807a73";
 
 export function languageColour(language: string | null): string {
   return (language && COLOURS[language]) || NEUTRAL_DOT;

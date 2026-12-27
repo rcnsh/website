@@ -1,5 +1,6 @@
 import type { R2Listing, R2Tree } from "./r2";
 import { fileKind } from "./utils.ts";
+import { parentFolder, prefixOf } from "../../shared/visibility.ts";
 
 export type SortKey = "name" | "size" | "date";
 export const SORT_KEYS: readonly SortKey[] = ["name", "size", "date"];
@@ -29,7 +30,7 @@ export function folderStats(tree: R2Tree): Record<string, FolderStat> {
       bytes += size;
       if (uploaded > latest) latest = uploaded;
     }
-    for (let p: string | null = prefix; p !== null; p = p ? parentOf(p) : null) {
+    for (let p: string | null = prefix; p !== null; p = p ? parentFolder(p) : null) {
       stats[p] ??= { objects: 0, bytes: 0, latest: 0 };
       const stat = stats[p];
       stat.objects += objects;
@@ -38,14 +39,6 @@ export function folderStats(tree: R2Tree): Record<string, FolderStat> {
     }
   }
   return stats;
-}
-
-export function parentOf(prefix: string): string {
-  return prefix.replace(/[^/]*\/$/, "");
-}
-
-export function folderOf(key: string): string {
-  return parentOf(key.endsWith("/") ? key : `${key}/`);
 }
 
 export function baseName(key: string): string {
@@ -65,9 +58,7 @@ export function crumbs(prefix: string): { name: string; prefix: string }[] {
 
 export function childOnPath(from: string, to: string): string | null {
   if (from === to || !from.startsWith(to)) return null;
-  const rest = from.slice(to.length);
-  const slash = rest.indexOf("/");
-  return slash < 0 ? null : to + rest.slice(0, slash + 1);
+  return from.slice(0, from.indexOf("/", to.length) + 1);
 }
 
 export function fileEntry(key: string, size: number, uploaded: number): Entry {
@@ -75,7 +66,7 @@ export function fileEntry(key: string, size: number, uploaded: number): Entry {
     dir: false,
     name: baseName(key),
     key,
-    folder: folderOf(key),
+    folder: prefixOf(key),
     size,
     uploaded,
     count: null,
@@ -106,7 +97,7 @@ export function listingEntries(
   return [...folders, ...files];
 }
 
-const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+export const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 export function sortEntries(entries: readonly Entry[], sort: SortKey, reverse = false): Entry[] {
   const flip = reverse ? -1 : 1;
@@ -131,7 +122,6 @@ export function nextSort(sort: SortKey): SortKey {
 
 export function searchTree(tree: R2Tree, query: string): Entry[] {
   const needle = query.trim().toLowerCase();
-  if (needle.length < SEARCH_MIN) return [];
   const out: Entry[] = [];
   for (const [prefix, listing] of Object.entries(tree)) {
     for (const [name, size, uploaded] of listing.files) {
@@ -143,10 +133,9 @@ export function searchTree(tree: R2Tree, query: string): Entry[] {
 }
 
 export function matchRange(text: string, query: string): [start: number, end: number] | null {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return null;
-  const at = text.toLowerCase().indexOf(needle);
-  return at < 0 ? null : [at, at + needle.length];
+  const needle = query.trim().replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+  const match = needle ? new RegExp(needle, "iu").exec(text) : null;
+  return match && [match.index, match.index + match[0].length];
 }
 
 export function hashFor(path: string): string {

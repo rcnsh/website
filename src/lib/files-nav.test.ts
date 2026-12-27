@@ -5,7 +5,6 @@ import {
   baseName,
   childOnPath,
   crumbs,
-  folderOf,
   folderStats,
   formatDay,
   hashFor,
@@ -13,7 +12,6 @@ import {
   listingEntries,
   matchRange,
   nextSort,
-  parentOf,
   parseHash,
   searchTree,
   sortEntries,
@@ -27,13 +25,7 @@ const TREE: R2Tree = {
 };
 
 describe("path math", () => {
-  test("parent, folder and base name", () => {
-    assert.equal(parentOf("a/b/"), "a/");
-    assert.equal(parentOf("a/"), "");
-    assert.equal(parentOf(""), "");
-    assert.equal(folderOf("a/b.txt"), "a/");
-    assert.equal(folderOf("b.txt"), "");
-    assert.equal(folderOf("a/b/"), "a/");
+  test("base name", () => {
     assert.equal(baseName("a/b.txt"), "b.txt");
     assert.equal(baseName("a/b/"), "b");
     assert.equal(baseName(""), "");
@@ -155,10 +147,6 @@ describe("search", () => {
     );
   });
 
-  test("needs two characters", () => {
-    assert.deepEqual(searchTree(TREE, " a "), []);
-  });
-
   test("results know their folder", () => {
     const [hit] = searchTree(TREE, "cover");
     assert.equal(hit.folder, "audio/album/");
@@ -170,6 +158,12 @@ describe("search", () => {
     assert.deepEqual(matchRange("Clip 10.mp4", " 10 "), [5, 7]);
     assert.equal(matchRange("Clip", "zz"), null);
     assert.equal(matchRange("Clip", ""), null);
+    assert.deepEqual(matchRange("a.b (1) [x].mp3", "(1) [X]."), [4, 12]);
+    assert.equal(matchRange("Clip", "."), null);
+  });
+
+  test("a letter that lowercases to two code units does not shift the match", () => {
+    assert.deepEqual(matchRange("\u0130stanbul.mp3", "mp3"), [9, 12]);
   });
 });
 

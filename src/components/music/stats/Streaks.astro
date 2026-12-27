@@ -1,14 +1,9 @@
 ---
-import { getRhythm, type Rhythm } from "@/lib/music-stats";
+import { getRhythm, islandData } from "@/lib/music-stats";
 import { monthLabel } from "@/lib/music-stats-view";
 import StreaksPanel from "./StreaksPanel.astro";
 
-let data: Rhythm | null = null;
-try {
-  data = await getRhythm();
-} catch (error) {
-  console.error("[music-stats] streaks island failed", error);
-}
+const data = await islandData("[music-stats] streaks", getRhythm());
 ---
 
 <div>

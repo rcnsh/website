@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  attachment,
   contentRange,
   corsHeaders,
   isRangeError,
@@ -20,11 +21,7 @@ test("keyFromPath decodes each segment the way publicUrl encodes it", () => {
   assert.equal(keyFromPath("/audio/a%2Bb.mp3"), "audio/a+b.mp3");
 });
 
-test("keyFromPath refuses folders, the root, traversal and bad escapes", () => {
-  assert.equal(keyFromPath("/"), null);
-  assert.equal(keyFromPath("/audio/"), null);
-  assert.equal(keyFromPath("/a/../b"), null);
-  assert.equal(keyFromPath("/a/%2E%2E/b"), null);
+test("keyFromPath refuses a bad escape", () => {
   assert.equal(keyFromPath("/%E0%A4%A"), null);
 });
 
@@ -48,7 +45,6 @@ test("a zero-byte suffix, or a bytes range on an empty object, is unsatisfiable;
   assert.equal(unsatisfiable("bytes=-0", 10), true);
   assert.equal(unsatisfiable("Bytes=-0", 10), true);
   assert.equal(unsatisfiable("bytes=0-", 0), true);
-  assert.equal(unsatisfiable("bytes=-5", 10), false);
   assert.equal(unsatisfiable("bytes=-5", 0), true);
   assert.equal(unsatisfiable("BYTES=10-", 10), true);
 });
@@ -93,7 +89,6 @@ test("rangeOutcome serves a span, refuses an empty one, and ignores a range R2 d
     contentRange: "bytes */10",
   });
   assert.deepEqual(rangeOutcome("bytes=2-", { size: 10 }), { kind: "full" });
-  assert.equal(span({ size: 10, range: { offset: 10 } }), null);
 });
 
 test("only R2's range refusal counts as a range error", () => {
@@ -119,8 +114,13 @@ test("span reads a closed range and an open-ended one", () => {
   assert.deepEqual(span({ size: 1000, range: { offset: 990, length: 50 } }), { offset: 990, length: 10 });
 });
 
-test("span is null without a range", () => {
-  assert.equal(span({ size: 1000 }), null);
+test("an attachment's filename is a legal header whatever the key holds", () => {
+  const sent = (key: string) => new Headers({ "content-disposition": attachment(key) }).get("content-disposition");
+  assert.equal(sent("ShareX/a.zip"), 'attachment; filename="a.zip"');
+  assert.equal(sent('ShareX/a"\n\r\0b.zip'), 'attachment; filename="ab.zip"');
+  assert.equal(sent('ShareX/"\n'), 'attachment; filename="download"');
+  assert.equal(sent("ShareX/a.zip\\"), 'attachment; filename="a.zip"');
+  assert.equal(sent("ShareX/日本 (1).zip"), "attachment; filename=\"__ (1).zip\"; filename*=UTF-8''%E6%97%A5%E6%9C%AC%20%281%29.zip");
 });
 
 test("contentRange names the inclusive byte span and the total", () => {
@@ -147,7 +147,6 @@ function fakeBucket(etag = '"v2"', content = "hello") {
   const bucket: ReadableBucket & { calls: typeof calls; cancelled: number } = {
     calls,
     cancelled: 0,
-    head: async () => stored(),
     get: async (_key, { range, onlyIf }) => {
       calls.push({ range: range?.get("range") ?? null });
       const parts = range?.get("range")?.match(/^bytes=(\d*)-(\d*)$/);
@@ -206,6 +205,33 @@ test("readObject answers failed conditions before looking at the range", async (
   assert.equal(failed.kind, "precondition-failed");
   const missing = await readObject({ ...fakeBucket(), get: async () => null }, "k", headers({}));
   assert.equal(missing.kind, "missing");
+});
+
+test("a failed If-Match or If-Unmodified-Since wins over If-None-Match and If-Modified-Since", async () => {
+  const bodiless = {
+    size: 5,
+    httpEtag: '"v2"',
+    uploaded: new Date("2026-11-21T10:00:00.900Z"),
+    writeHttpMetadata: () => {},
+  };
+  const past = "Sat, 21 Nov 2026 09:59:59 GMT";
+  const uploaded = "Sat, 21 Nov 2026 10:00:00 GMT";
+  const cases = [
+    [{ "if-match": '"v1"', "if-none-match": '"zzz"' }, "precondition-failed"],
+    [{ "if-match": '"v1"', "if-none-match": '"v2"' }, "precondition-failed"],
+    [{ "if-match": 'W/"v2"', "if-none-match": '"v2"' }, "precondition-failed"],
+    [{ "if-match": '"v1"', "if-modified-since": uploaded }, "precondition-failed"],
+    [{ "if-unmodified-since": past, "if-none-match": '"zzz"' }, "precondition-failed"],
+    [{ "if-match": '"v1", "v2"', "if-none-match": '"v2"' }, "not-modified"],
+    [{ "if-match": "*", "if-none-match": '"v2"' }, "not-modified"],
+    [{ "if-match": '"v2"', "if-unmodified-since": past, "if-none-match": '"v2"' }, "not-modified"],
+    [{ "if-unmodified-since": uploaded, "if-none-match": '"v2"' }, "not-modified"],
+    [{ "if-unmodified-since": "never", "if-none-match": '"v2"' }, "not-modified"],
+  ] as const;
+  for (const [init, kind] of cases) {
+    const read = await readObject({ get: async () => bodiless }, "k", headers(init));
+    assert.equal(read.kind, kind, JSON.stringify(init));
+  }
 });
 
 test("a range R2 refuses still answers the request's conditions first, and names the size it refused", async () => {

@@ -38,7 +38,6 @@ const schema = z.object({
       },
       { error: "not a recognised IANA time zone (e.g. \"Europe/London\")" },
     ),
-    hour12: z.boolean().default(false),
   }),
   home: z.object({
     bio: z.string().min(1),
@@ -116,5 +115,3 @@ export const nav = config.nav;
 export const externalLinks = config.links;
 export const uses = config.uses;
 export const pinnedRepos = config.pinnedRepos;
-
-export type SiteLink = z.infer<typeof linkSchema>;

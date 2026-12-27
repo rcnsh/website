@@ -1,16 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { coalesce, inFlightCount } from "./coalesce.ts";
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+import { coalesce, forget } from "./coalesce.ts";
 
 describe("single-flight", () => {
   test("different keys do not share a load", async () => {
@@ -37,24 +27,25 @@ describe("single-flight", () => {
     assert.equal(calls, 2, "the second call must actually re-run the loader");
   });
 
-  test("callers joined to a failing load all see the failure", async () => {
-    const gate = deferred<string>();
-    const load = () => gate.promise;
+  test("a forgotten load is not joined, and settling does not evict its successor", async () => {
+    const old = Promise.withResolvers<string>();
+    const next = Promise.withResolvers<string>();
+    const first = coalesce("forgotten", () => old.promise);
+    forget("forgotten");
+    const second = coalesce("forgotten", () => next.promise);
 
-    const a = coalesce("shared-failure", load);
-    const b = coalesce("shared-failure", load);
-
-    gate.reject(new Error("boom"));
-    await assert.rejects(() => a, /boom/);
-    await assert.rejects(() => b, /boom/);
+    old.resolve("old");
+    assert.equal(await first, "old");
+    const third = coalesce("forgotten", async () => "a third load");
+    next.resolve("new");
+    assert.deepEqual(await Promise.all([second, third]), ["new", "new"]);
   });
 
-  test("the map does not leak once loads settle", async () => {
+  test("a settled load is not joined", async () => {
     await coalesce("settled", async () => "ok");
     await assert.rejects(
       () => coalesce("settled", async () => { throw new Error("x"); }),
       /x/,
     );
-    assert.equal(inFlightCount(), 0, "every settled load must be evicted");
   });
 });

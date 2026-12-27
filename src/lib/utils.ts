@@ -1,18 +1,14 @@
-import { clsx, type ClassValue } from "clsx";
-
-export function cn(...inputs: ClassValue[]) {
-  return clsx(inputs);
-}
+export { clsx as cn } from "clsx";
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
 
 export function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const i = Math.min(
-    Math.floor(Math.log(bytes) / Math.log(1024)),
-    UNITS.length - 1,
-  );
-  const value = bytes / 1024 ** i;
+  let value = bytes;
+  let i = 0;
+  while (Math.round(value) >= 1024 && i < UNITS.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
   return `${value.toFixed(value < 10 && i > 0 ? 1 : 0)} ${UNITS[i]}`;
 }
 
@@ -22,6 +18,7 @@ export function formatDate(input: string | Date): string {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -39,13 +36,13 @@ const RELATIVE_STEPS: [limit: number, div: number, unit: Intl.RelativeTimeFormat
 export function relativeTime(input: string | Date): string {
   const date = typeof input === "string" ? new Date(input) : input;
   const seconds = (date.getTime() - Date.now()) / 1000;
-  const abs = Math.abs(seconds);
   const formatter = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
 
   for (const [limit, div, unit] of RELATIVE_STEPS) {
-    if (abs < limit) return formatter.format(Math.round(seconds / div), unit);
+    const value = Math.round(seconds / div);
+    if (Math.abs(value) * div < limit) return formatter.format(value, unit);
   }
-  return formatDate(date);
+  return String(date);
 }
 
 const WORDS_PER_MINUTE = 200;
@@ -57,13 +54,6 @@ export function wordCount(body = ""): number {
 
 export function readingTime(body = ""): number {
   return Math.max(1, Math.round(wordCount(body) / WORDS_PER_MINUTE));
-}
-
-export function formatDuration(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 export function fileKind(name: string) {

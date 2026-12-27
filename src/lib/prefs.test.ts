@@ -1,7 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { MOTION_BOOTSTRAP } from "../../shared/inline-scripts.ts";
-import { REDUCED_MOTION_QUERY, resolveMotion } from "../../shared/motion.ts";
 import { applyMotion, motionReduced } from "./prefs.ts";
 
 const STORED = [null, "reduce", "full", "", "garbage", "throws"] as const;
@@ -33,10 +32,6 @@ function expected(stored: (typeof STORED)[number], prefersReduce: boolean) {
 }
 
 describe("motion preference", () => {
-  test("the bootstrap inlines the query prefs.ts listens on", () => {
-    assert.ok(MOTION_BOOTSTRAP.includes(JSON.stringify(REDUCED_MOTION_QUERY)));
-  });
-
   for (const stored of STORED) {
     for (const prefersReduce of [false, true]) {
       test(`stored ${stored}, OS reduce ${prefersReduce}: bootstrap and prefs agree`, () => {
@@ -45,7 +40,6 @@ describe("motion preference", () => {
         const want = expected(stored, prefersReduce);
         assert.equal(dataset.motion, want);
         assert.equal(motionReduced() ? "reduce" : "full", want);
-        assert.equal(resolveMotion(stored === "throws" ? null : stored, prefersReduce), want);
         delete dataset.motion;
         applyMotion();
         assert.equal(dataset.motion, want);

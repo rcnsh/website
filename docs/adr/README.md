@@ -244,7 +244,7 @@ Take the next free number and write `NNNN-<slug>.md`, starting `# NNNN. Title`. 
 - [0208. The contribution graph opens on the recent end, with edge fades](0208-contribution-graph-opens-on-the-recent-end-with-edge-fades.md)
 - [0209. The edge fade treats within 1px of an end as the end](0209-edge-fade-tolerates-a-pixel.md)
 - [0210. The repos widget tells a failure from an empty list](0210-repos-widget-separates-failure-from-empty.md)
-- [0211. Language dots use Linguist colours held to 3:1 contrast](0211-language-dots-use-linguist-colours-at-3-to-1.md)
+- [0211. Language dots use a hand-tuned palette held to 3:1 contrast](0211-language-dots-use-linguist-colours-at-3-to-1.md)
 - [0212. The 404 page is prerendered and costs nothing at runtime](0212-not-found-page-is-prerendered-and-free.md)
 - [0213. /uses derives its facts from the order of site.json's groups, and the home Stack tile from /uses](0213-uses-page-reads-meaning-from-site-json-order.md)
 - [0214. /uses plates pair up on the twelve-column grid](0214-uses-plates-pair-on-a-twelve-column-grid.md)

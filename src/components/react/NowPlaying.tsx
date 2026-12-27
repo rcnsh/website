@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { SpotifyIcon } from "./BrandIcons";
 import { watchAttention } from "@/lib/attention";
 import { AWAY_AFTER_MS, END_RETRIES, END_RETRY_MS, type NowPlayingPayload as Payload } from "@/lib/now-playing";
+import { createPoll } from "@/lib/now-playing-poll";
+import { formatClock } from "@/lib/clock";
 import { publishCover } from "@/lib/lattice-source";
 import { liveUpdates, onPrefChange } from "@/lib/prefs";
-import { cn, formatDuration, relativeTime } from "@/lib/utils";
+import { cn, relativeTime } from "@/lib/utils";
 import "@/components/music/now-playing.css";
 
 const POLL_MS = 30_000;
@@ -13,11 +15,7 @@ const REQUEST_TIMEOUT_MS = 8_000;
 
 const STALE_AFTER_FAILURES = 3;
 
-export default function NowPlaying({
-  layout = "home",
-}: {
-  layout?: "home" | "page";
-}) {
+export default function NowPlaying({ layout }: { layout: Layout }) {
   const [data, setData] = useState<Payload | null>(null);
   const [progress, setProgress] = useState(0);
   const progressRef = useRef(0);
@@ -32,7 +30,6 @@ export default function NowPlaying({
 
   useEffect(() => {
     const bindings = new AbortController();
-    setLive(liveUpdates());
     onPrefChange("live", () => setLive(liveUpdates()), bindings.signal);
     watchAttention(AWAY_AFTER_MS, setAway, bindings.signal);
     return () => bindings.abort();
@@ -41,28 +38,15 @@ export default function NowPlaying({
   useEffect(() => {
     if (idle) return;
 
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let inFlight: AbortController | undefined;
-
-    const load = async () => {
-      inFlight?.abort();
-      const controller = new AbortController();
-      inFlight = controller;
-
-      const signal = AbortSignal.any([
-        controller.signal,
-        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ]);
-
+    const load = async (signal: AbortSignal) => {
       try {
         const response = await fetch("/api/spotify/now-playing", {
-          signal,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
           cache: "no-store",
         });
         if (!response.ok) throw new Error(String(response.status));
         const json = (await response.json()) as Payload;
-        if (!alive || controller.signal.aborted) return;
+        if (signal.aborted) return;
 
         setFailures(0);
         setData(json);
@@ -71,50 +55,31 @@ export default function NowPlaying({
           setProgress(json.progressMs);
         }
       } catch {
-        if (!alive || controller.signal.aborted) return;
+        if (signal.aborted) return;
         setFailures((n) => n + 1);
         setData((prev) => prev ?? { state: "error" });
       }
     };
 
-    const cycle = async () => {
-      await load();
-      if (alive && live && !document.hidden) timer = setTimeout(cycle, POLL_MS);
-    };
-
     if (!live) {
-      void load();
-      return () => {
-        alive = false;
-        inFlight?.abort();
-      };
+      const once = new AbortController();
+      void load(once.signal);
+      return () => once.abort();
     }
 
-    void cycle();
-
-    const restart = () => {
-      if (timer) clearTimeout(timer);
-      void cycle();
-    };
-
+    const { restart, stop } = createPoll({ load, hidden: () => document.hidden, everyMs: POLL_MS });
+    void restart();
     refreshRef.current = restart;
 
     const onVisible = () => {
-      if (document.visibilityState === "visible") {
-        restart();
-        return;
-      }
-      if (timer) clearTimeout(timer);
-      timer = undefined;
-      inFlight?.abort();
+      if (document.hidden) stop();
+      else void restart();
     };
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
-      alive = false;
       refreshRef.current = null;
-      inFlight?.abort();
-      if (timer) clearTimeout(timer);
+      stop();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [live, idle]);
@@ -171,7 +136,7 @@ export default function NowPlaying({
   const cover = data && "image" in data ? data.image : null;
   useEffect(() => {
     if (!data) return;
-    publishCover(cover ? { image: cover } : null);
+    publishCover(cover);
   }, [data, cover]);
 
   if (!data) {
@@ -213,7 +178,7 @@ export default function NowPlaying({
     return (
       <Frame layout={layout} label={layout === "page" ? "Right now" : "Now playing"}>
         <Body layout={layout}>
-          <Artwork image={null} title="" className={SIZES[layout].art} />
+          <Artwork image={null} className={SIZES[layout].art} />
           <div className="min-w-0">
             <p className="text-sm text-ink-dim">
               {data.state === "error" ? "Spotify unavailable" : "Not listening right now"}
@@ -247,7 +212,7 @@ export default function NowPlaying({
       trackUrl={data.url}
     >
       <Body layout={layout}>
-        <Artwork image={data.image} title={data.title} className={size.art} />
+        <Artwork image={data.image} className={size.art} />
 
         <div className="min-w-0">
           {layout === "page" && (
@@ -277,7 +242,7 @@ export default function NowPlaying({
             {playing ? (
               <>
                 <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-ink-faint">
-                  {formatDuration(progress)}
+                  {formatClock(progress / 1000)}
                 </span>
                 <div
                   role="progressbar"
@@ -285,7 +250,7 @@ export default function NowPlaying({
                   aria-valuemin={0}
                   aria-valuemax={Math.round(data.durationMs / 1000)}
                   aria-valuenow={Math.round(progress / 1000)}
-                  aria-valuetext={`${formatDuration(progress)} of ${formatDuration(data.durationMs)}`}
+                  aria-valuetext={`${formatClock(progress / 1000)} of ${formatClock(data.durationMs / 1000)}`}
                   className="h-0.5 flex-1 overflow-hidden rounded-full bg-line-soft"
                 >
                   <div
@@ -295,7 +260,7 @@ export default function NowPlaying({
                   />
                 </div>
                 <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-ink-faint">
-                  {formatDuration(data.durationMs)}
+                  {formatClock(data.durationMs / 1000)}
                 </span>
               </>
             ) : (
@@ -429,21 +394,13 @@ function LiveLine({ live, idle, trouble }: { live: boolean; idle: boolean; troub
   );
 }
 
-function Artwork({
-  image,
-  title,
-  className,
-}: {
-  image: string | null;
-  title: string;
-  className: string;
-}) {
-  const id = image ?? title;
+function Artwork({ image, className }: { image: string | null; className: string }) {
+  const id = image ?? "";
   const [frames, setFrames] = useState([{ id, image, ready: !image }]);
 
   useEffect(() => {
     setFrames((prev) => {
-      const current = prev[prev.length - 1]!;
+      const current = prev[prev.length - 1];
       return current.id === id
         ? prev
         : [{ ...current, ready: true }, { id, image, ready: !image }];

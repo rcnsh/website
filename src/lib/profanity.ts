@@ -10,8 +10,7 @@ const TERMS = [
 const SUFFIX = /^(s|es|ed|d|er|ers|ing|y|ies|in|head|heads)?$/;
 
 const EXCEPTIONS = new Set([
-  "spice", "spices", "spiced", "spicing", "spicy",
-  "cumin", "cumins",
+  "spices", "spiced", "spicing", "spicy", "cumin",
   "cocked", "cocker", "cockers",
 ]);
 
@@ -19,6 +18,8 @@ const LEETSPEAK: Record<string, string> = {
   "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b",
   "@": "a", $: "s", "!": "i", "|": "i", "+": "t",
 };
+
+const PLAIN_NUMBER = /^[\p{N}!|+]+s?$/iu;
 
 function canonicalise(word: string): string {
   return word
@@ -45,41 +46,39 @@ function isTerm(word: string): boolean {
       }
     }
 
-    if (term.endsWith("e")) {
-      const rest = word.startsWith(term.slice(0, -1))
-        ? word.slice(term.length - 1)
-        : null;
-      if (rest === "ing" || rest === "ed") return true;
-    }
-
-    return false;
+    return term.endsWith("e") && word === `${term.slice(0, -1)}ing`;
   });
 }
 
-function padded(tokens: string[]): string[] {
-  const runs: string[] = [];
-  let run = "";
+type Token = { text: string; number: boolean };
 
+function padded(tokens: Token[]): string[] {
+  const runs: Token[][] = [[]];
   for (const token of tokens) {
-    if (token.length === 1) {
-      run += token;
-    } else {
-      if (run.length > 2) runs.push(run);
-      run = "";
-    }
+    if (token.text.length === 1) runs.at(-1)!.push(token);
+    else runs.push([]);
   }
-  if (run.length > 2) runs.push(run);
-
-  return runs;
+  return runs
+    .filter((run) => !run.every(({ number }) => number))
+    .map((run) => run.map(({ text }) => text).join(""));
 }
 
-export function containsProfanity(message: string): boolean {
-  const tokens = message
-    .split(/[^\p{L}\p{N}@$!|+]+/u)
-    .map(canonicalise)
-    .filter(Boolean);
+function hasTerm(words: string[]): boolean {
+  const tokens = words
+    .map((word) => ({ text: canonicalise(word), number: PLAIN_NUMBER.test(word) }))
+    .filter(({ text }) => text);
 
-  if (tokens.some(isTerm)) return true;
+  if (tokens.some(({ text, number }) => !number && isTerm(text))) return true;
 
   return padded(tokens).some((run) => TERMS.some((term) => run.includes(term)));
+}
+
+const READINGS = [
+  /[^\p{L}\p{N}@$!|+]+/u,
+  /[!|+]*(?:[^\p{L}\p{N}@$!|+]+|$)/u,
+  /[^\p{L}\p{N}]+/u,
+];
+
+export function containsProfanity(message: string): boolean {
+  return READINGS.some((separator) => hasTerm(message.split(separator)));
 }

@@ -1,5 +1,6 @@
 import { WTerm } from "@wterm/dom";
-import { createSession, type SessionState } from "./shell-session.ts";
+import type { ShellState } from "./shell.ts";
+import { createSession } from "./shell-session.ts";
 
 export type PaletteTerminal = {
   resume: () => void;
@@ -10,7 +11,7 @@ export type PaletteTerminal = {
 
 export async function mountTerminal(
   host: HTMLElement,
-  state: SessionState,
+  state: ShellState,
   options: {
     banner: boolean;
     navigate: (href: string) => void;

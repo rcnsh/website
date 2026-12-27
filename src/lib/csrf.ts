@@ -1,7 +1,5 @@
 export function sameOrigin(request: Request, expected: string): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  return origin === expected;
+  return request.headers.get("origin") === expected;
 }
 
 export function forbidden(): Response {

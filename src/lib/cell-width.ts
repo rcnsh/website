@@ -19,12 +19,16 @@ const WIDE: [number, number][] = [
   [0x30000, 0x3fffd],
 ];
 
-const EMOJI = /\p{Emoji_Presentation}/u;
+const EMOJI = /^(?:\p{RI}{2}|(?!\p{RI})\p{Emoji_Presentation})|\ufe0f/u;
 
-export function cellWidth(char: string): 1 | 2 {
-  const code = char.codePointAt(0) ?? 0;
-  if (code < 0x1100) return 1;
-  if (EMOJI.test(char)) return 2;
+const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+export const graphemes = (text: string): string[] =>
+  Array.from(segmenter.segment(text), ({ segment }) => segment);
+
+export function cellWidth(grapheme: string): 1 | 2 {
+  if (EMOJI.test(grapheme)) return 2;
+  const code = grapheme.codePointAt(0) ?? 0;
   for (const [start, end] of WIDE) {
     if (code < start) return 1;
     if (code <= end) return 2;

@@ -2,7 +2,8 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { CACHE_SECONDS, END_RETRIES, END_RETRY_MS, type NowPlayingPayload } from "./now-playing.ts";
-import { createNowPlaying, type EdgeCache, type NowPlayingReads } from "./now-playing-state.ts";
+import type { EdgeCache } from "./edge-cache.ts";
+import { createNowPlaying, type NowPlayingReads } from "./now-playing-state.ts";
 import type { RecentTrack } from "./spotify-reads.ts";
 import { WarehouseShapeError } from "./warehouse-client.ts";
 
@@ -10,7 +11,7 @@ const ORIGIN = "https://rcn.sh";
 
 const shown = { title: "Song", artists: "Band", album: "LP", image: null, url: "https://open.spotify.com/track/x" };
 const playing = { isPlaying: true as const, ...shown, progressMs: 60_000, durationMs: 200_000 };
-const recent: RecentTrack = { ...shown, durationMs: 200_000, playedAt: "2026-10-30T10:00:00.000Z" };
+const recent: RecentTrack = { ...shown, playedAt: "2026-10-30T10:00:00.000Z" };
 
 function harness(reads: Partial<NowPlayingReads> = {}) {
   let clock = 1_000_000;
@@ -48,7 +49,6 @@ function harness(reads: Partial<NowPlayingReads> = {}) {
   });
 
   return {
-    ...state,
     entries,
     calls,
     advance(ms: number) {

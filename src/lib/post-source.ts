@@ -9,18 +9,7 @@ export const postSchema = z.object({
   draft: z.boolean().default(false),
 });
 
-export type PostFields = {
-  title: string;
-  description: string;
-  pubDate: string;
-  updatedDate: string | null;
-  draft: boolean;
-};
-
-const day = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine((value) => toDay(new Date(value)) === value, { error: "not a real date" });
+const day = z.iso.date();
 
 export const postInput = z.object({
   title: z.string().trim().min(1).max(200),
@@ -33,12 +22,12 @@ export const postInput = z.object({
 
 export type PostInput = z.infer<typeof postInput>;
 
-const toDay = (date: Date) => (Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10));
+const toDay = (date: Date) => date.toISOString().slice(0, 10);
 
 const quote = (value: string) =>
   JSON.stringify(value).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 
-export function serialisePost({ body, ...fields }: PostFields & { body: string }): string {
+export function serialisePost({ body, ...fields }: PostInput): string {
   const lines = [
     `title: ${quote(fields.title)}`,
     `description: ${quote(fields.description)}`,
@@ -53,7 +42,7 @@ export function serialisePost({ body, ...fields }: PostFields & { body: string }
 
 const FRONTMATTER = /^\s*---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 
-export function parsePost(source: string): PostFields & { body: string } {
+export function parsePost(source: string): PostInput {
   const match = FRONTMATTER.exec(source);
   if (!match) throw new Error("No frontmatter");
 

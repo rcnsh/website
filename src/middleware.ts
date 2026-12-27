@@ -1,9 +1,9 @@
 import { defineMiddleware } from "astro:middleware";
 import { type CachePolicy, privateNoStore } from "../shared/cache-policy.ts";
 import { completePolicy, securityHeaders } from "../shared/security.ts";
-import { SESSION_COOKIE } from "@/lib/auth";
 import { islandPolicy } from "@/lib/http";
 import { ownerCacheControl } from "@/lib/owner-guard";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { throttle } from "@/lib/throttle";
 
 const SECURITY_HEADERS = securityHeaders();
@@ -22,10 +22,6 @@ function harden(response: Response) {
 
     response.headers.set(name, value);
   }
-}
-
-function personalised(cookies: { has(name: string): boolean }): boolean {
-  return cookies.has(SESSION_COOKIE);
 }
 
 function finish(response: Response, store: CachePolicy | null): Response {
@@ -48,12 +44,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const response = await next();
 
   if (context.url.pathname.startsWith("/_server-islands/")) {
-    return finish(response, islandPolicy(context.url.pathname));
+    return finish(response, islandPolicy(context.url.pathname, response.ok));
   }
 
   const store =
     ownerCacheControl(context.locals) ??
-    (personalised(context.cookies) ? privateNoStore : null);
+    (context.cookies.has(SESSION_COOKIE) ? privateNoStore : null);
 
   return finish(response, store);
 });

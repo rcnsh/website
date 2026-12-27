@@ -1,4 +1,6 @@
 ---
+import SkeletonRow from "./SkeletonRow.astro";
+
 const ROOT_ROWS = 4;
 const PREVIEW_ROWS = 3;
 
@@ -31,14 +33,7 @@ const rows = (count: number) => Array.from({ length: count });
     <div class="fb-col fb-parent">
       <div class="fb-col-h"><b><span class="placeholder-text w-16" /></b></div>
       <div class="fb-rows">
-        {rows(1).map(() => (
-          <div class="fb-row">
-            <span class="fb-ki"><span class="placeholder-block size-4 rounded-xs" /></span>
-            <span class="nm"><span class="placeholder-text w-24" /></span>
-            <span class="m"><span class="placeholder-text w-10" /></span>
-            <span class="dt"><span class="placeholder-text w-12" /></span>
-          </div>
-        ))}
+        <SkeletonRow />
       </div>
     </div>
     <div class="fb-col fb-cur">
@@ -47,14 +42,7 @@ const rows = (count: number) => Array.from({ length: count });
         <span><span class="placeholder-text w-8" /></span>
       </div>
       <div class="fb-rows">
-        {rows(ROOT_ROWS).map(() => (
-          <div class="fb-row">
-            <span class="fb-ki"><span class="placeholder-block size-4 rounded-xs" /></span>
-            <span class="nm"><span class="placeholder-text w-24" /></span>
-            <span class="m"><span class="placeholder-text w-10" /></span>
-            <span class="dt"><span class="placeholder-text w-12" /></span>
-          </div>
-        ))}
+        {rows(ROOT_ROWS).map(() => <SkeletonRow />)}
       </div>
     </div>
     <div class="fb-col fb-pv-col">
@@ -69,14 +57,7 @@ const rows = (count: number) => Array.from({ length: count });
           <span class="block size-7 shrink-0"></span>
         </div>
         <div class="fb-rows">
-          {rows(PREVIEW_ROWS).map(() => (
-          <div class="fb-row">
-            <span class="fb-ki"><span class="placeholder-block size-4 rounded-xs" /></span>
-            <span class="nm"><span class="placeholder-text w-24" /></span>
-            <span class="m"><span class="placeholder-text w-10" /></span>
-            <span class="dt"><span class="placeholder-text w-12" /></span>
-          </div>
-        ))}
+          {rows(PREVIEW_ROWS).map(() => <SkeletonRow />)}
         </div>
         <div class="fb-dl">
           {["", "", ""].map(() => (

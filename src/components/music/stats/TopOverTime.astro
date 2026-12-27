@@ -1,18 +1,14 @@
 ---
-import { getTopOverTime, type TopOverTime } from "@/lib/music-stats";
+import CoverThumb from "@/components/music/CoverThumb.astro";
+import { getTopOverTime, islandData } from "@/lib/music-stats";
 import { cover, percent, plural, quarterLabel, spotifyUrl } from "@/lib/music-stats-view";
 
-let data: TopOverTime | null = null;
-try {
-  data = await getTopOverTime();
-} catch (error) {
-  console.error("[music-stats] top over time island failed", error);
-}
+const data = await islandData("[music-stats] top over time", getTopOverTime());
 
 const SERIES = ["var(--color-brand)", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#3987e5"];
 
 const quarters = data?.quarters ?? [];
-const leaders = (data?.leaders ?? []).slice(0, SERIES.length).map((leader, i) => ({ ...leader, colour: SERIES[i]! }));
+const leaders = (data?.leaders ?? []).slice(0, SERIES.length).map((leader, i) => ({ ...leader, colour: SERIES[i] }));
 const maxPlays = Math.max(1, ...quarters.map((q) => q.plays));
 
 const songLink = (trackId: string | null | undefined) => {
@@ -24,7 +20,7 @@ const songLink = (trackId: string | null | undefined) => {
 
 const columns = quarters.map((quarter, qi) => {
   const segments = leaders
-    .map((leader) => ({ name: leader.name, colour: leader.colour, share: leader.share[qi] ?? 0 }))
+    .map((leader) => ({ colour: leader.colour, share: leader.share[qi] ?? 0 }))
     .filter((segment) => segment.share > 0);
   const rest = Math.max(0, 1 - segments.reduce((sum, s) => sum + s.share, 0));
   const first = quarter.artists[0];
@@ -44,14 +40,14 @@ quarters.forEach((quarter, i) => {
   if (quarter.period.endsWith("Q1")) ticks.set(i, quarter.period.slice(0, 4));
 });
 const firstQ1 = ticks.size ? Math.min(...ticks.keys()) : quarters.length;
-if (quarters[0] && !ticks.has(0) && firstQ1 >= 3) ticks.set(0, quarters[0].period.slice(0, 4));
+if (firstQ1 >= 3) ticks.set(0, quarters[0].period.slice(0, 4));
 
 const dominant = [...columns].sort((a, b) => (b.artists[0]?.share ?? 0) - (a.artists[0]?.share ?? 0))[0];
 const summary = dominant
   ? `Share of each quarter's plays going to the ${leaders.length} most-played artists overall, ${quarterLabel(
-      quarters[0]?.period ?? "",
-    )} to ${quarterLabel(quarters.at(-1)?.period ?? "")}. The most one-sided quarter was ${quarterLabel(
-      dominant?.period ?? "",
+      quarters[0].period,
+    )} to ${quarterLabel(quarters.at(-1)!.period)}. The most one-sided quarter was ${quarterLabel(
+      dominant.period,
     )}, when ${dominant.artists[0]?.name ?? "no one"} took ${percent(dominant.artists[0]?.share ?? 0)}.`
   : "";
 ---
@@ -92,15 +88,15 @@ const summary = dominant
         >
           {columns.map((column) => (
             <div
-              class="group flex justify-center transition-opacity hover:bg-[color-mix(in_oklab,var(--color-ink)_5%,transparent)]"
+              class="flex justify-center transition-opacity hover:bg-[color-mix(in_oklab,var(--color-ink)_5%,transparent)]"
               data-tip={column.tip}
               data-col-year={column.period.slice(0, 4)}
             >
               <div class:list={["flex w-full max-w-6 flex-col-reverse gap-[2px]", column.partial && "opacity-60"]}>
                 {column.segments.map((segment) => (
-                  <i class="block min-h-px" style={`flex:${segment.share} 0 0;background:${segment.colour}`} data-tip={column.tip} />
+                  <i class="block min-h-px" style={`flex:${segment.share} 0 0;background:${segment.colour}`} />
                 ))}
-                {column.rest > 0 && <i class="block min-h-px rounded-t-[4px] bg-line" style={`flex:${column.rest} 0 0`} data-tip={column.tip} />}
+                {column.rest > 0 && <i class="block min-h-px rounded-t-[4px] bg-line" style={`flex:${column.rest} 0 0`} />}
               </div>
             </div>
           ))}
@@ -113,7 +109,7 @@ const summary = dominant
         >
           {columns.map((column) => (
             <div class="flex h-full items-end justify-center transition-opacity" data-tip={column.tip} data-col-year={column.period.slice(0, 4)}>
-              <i class="block w-full max-w-6 rounded-t-[2px] bg-line-strong" style={`height:${Math.max(4, (column.plays / maxPlays) * 100)}%`} data-tip={column.tip} />
+              <i class="block w-full max-w-6 rounded-t-[2px] bg-line-strong" style={`height:${Math.max(4, (column.plays / maxPlays) * 100)}%`} />
             </div>
           ))}
         </div>
@@ -142,7 +138,7 @@ const summary = dominant
                     <span class="col-span-2 block h-1 rounded-full bg-line-soft" aria-hidden="true">
                       <span
                         class="block h-full rounded-full"
-                        style={`width:${(artist.share / Math.max(0.01, year.artists[0]?.share ?? 1)) * 100}%;background:${
+                        style={`width:${(artist.share / Math.max(0.01, year.artists[0].share)) * 100}%;background:${
                           leaders.find((leader) => leader.name === artist.name)?.colour ?? "var(--color-line-strong)"
                         }`}
                       />
@@ -158,11 +154,7 @@ const summary = dominant
                   const { Tag, attrs, stretch } = songLink(song.track_id);
                   return (
                     <li class:list={["relative flex items-center gap-3", { "row-mark group": Tag === "a" }]}>
-                        {song.image ? (
-                          <img src={cover(song.image, 64)} alt="" width={36} height={36} loading="lazy" class="h-9 w-9 shrink-0 rounded-xs object-cover" />
-                        ) : (
-                          <span class="h-9 w-9 shrink-0 rounded-xs bg-raised" />
-                        )}
+                        <CoverThumb src={cover(song.image)} size={36} class="h-9 w-9" />
                         <span class="min-w-0 flex-1">
                           <Tag {...attrs} class:list={["block truncate text-[13.5px] text-ink transition-colors group-hover:text-brand-alt", stretch]}>{song.name}</Tag>
                           <span class="block truncate text-[12px] text-ink-dim">{song.artist}</span>
@@ -178,7 +170,7 @@ const summary = dominant
 
         <ol class="mt-6 grid grid-cols-2 gap-2.5 sm:max-[1020px]:grid-cols-3 min-[1021px]:grid-cols-7">
           {years.map((year) => {
-            const lead = year.artists[0]!;
+            const lead = year.artists[0];
             const song = year.tracks[0];
             const { Tag: SongTag, attrs: songAttrs, stretch: songStretch } = songLink(song?.track_id);
             return (
@@ -193,14 +185,10 @@ const summary = dominant
                 </span>
                 {song && (
                   <span class:list={["relative mt-auto flex items-center gap-2 border-t border-line-soft pt-2", { group: SongTag === "a" }]}>
-                    {song.image ? (
-                      <img src={cover(song.image, 64)} alt="" width={24} height={24} loading="lazy" class="h-6 w-6 shrink-0 rounded-xs object-cover" />
-                    ) : (
-                      <span class="h-6 w-6 shrink-0 rounded-xs bg-raised" />
-                    )}
+                    <CoverThumb src={cover(song.image)} size={24} class="h-6 w-6" />
                     <span class="min-w-0 flex-1">
                       <SongTag {...songAttrs} class:list={["block truncate text-[11.5px] text-ink-dim transition-colors group-hover:text-brand-alt", songStretch]}>{song.name}</SongTag>
-                      <span class="block font-mono text-[10px] text-ink-dim">{song.plays} plays</span>
+                      <span class="block font-mono text-[10px] text-ink-dim">{plural(song.plays, "play")}</span>
                     </span>
                   </span>
                 )}

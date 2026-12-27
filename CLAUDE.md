@@ -6,9 +6,9 @@ Cloudflare Workers, with D1, R2 and KV.
 ```
 npm run dev        # astro dev, port 4321
 npm run build      # generate → wrangler types → astro check → astro build → verify:headers
-npm test           # node --test over src/, shared/, workers/
+npm test           # node --test over src/, shared/, workers/, scripts/
 npm run lint       # comment ratchet, then biome lint (NOT format — the repo is not biome-formatted)
-npm run preview    # build, then wrangler dev on the real bindings
+npm run preview    # generate, astro build, wrangler dev: local D1 and KV, the real bucket
 ```
 
 `npm run deploy` does **not** run migrations. D1 schema changes need
@@ -16,7 +16,6 @@ npm run preview    # build, then wrangler dev on the real bindings
 
 ---
 
-<!-- MAINTENANCE -->
 ## Maintenance
 
 Things that will break if you change them without knowing why. Most were paid
@@ -161,7 +160,8 @@ class, because every island today renders public data. Add one that reads the se
 and the edge will serve one reader's fragment to another. Nothing enforces
 this. The exceptions are `LIVE_ISLANDS` (`islandPolicy` in `src/lib/http.ts`),
 public but never cached: the guestbook's totals, countries and first page,
-which the page a post or delete redirects to must show.
+which the page a post or delete redirects to must show. A failed island
+response is never cached either.
 
 **`/guestbook` is prerendered; who is reading comes from
 `/api/guestbook/signer`** (`private, no-store`), through `loadSigner()`
@@ -226,7 +226,7 @@ middleware, so that file is their only source of security headers.
 Same containers, row counts and type classes; static labels as real text; a
 value as a `placeholder-text` bar inside a line carrying the loaded text's
 classes (a fixed-height box never matches a line's height). A line that
-wraps with its content is sample text made transparent on `placeholder-block`,
+wraps with its content is sample text made transparent on `placeholder-ghost`,
 so it wraps where the real one will. `placeholder-block` is for boxes only
 (art, maps, charts). Where a component can, it draws its own skeleton
 (`pending` on `Contributions`, `Repos`; no `value` on `Figure`) and the page passes that as the
@@ -260,7 +260,7 @@ isolate's lifetime.
 `read()` throws on a failed response or a schema mismatch, applies
 `deadline()`, and namespaces cache keys under `warehouse:`. A read's cached
 value is its schema's *output*, transforms included, so changing what a
-schema transforms to means bumping its key (`recent:v5`), or stale entries
+schema transforms to means bumping its key (`recent:v6`), or stale entries
 in the old shape reach new code. The read definitions live in
 `src/lib/spotify-reads.ts`, free of `cloudflare:workers`, so tests drive them
 through `createWarehouse` with a fake `fetch`. The site only reads: it holds no
@@ -268,10 +268,9 @@ token that can start playback (ADR-0100). `getNowPlaying()` throws on a
 bad shape too; `src/lib/now-playing-state.ts` alone turns that into "not
 playing".
 
-**Do not renumber `migrations/0002`.** `d1_migrations` records applied
-migrations by *name*, so its body was rewritten in place to be replay-safe
-while staying skipped everywhere it has already run. Renumbering would re-run
-it and resurrect guestbook entries their authors deleted.
+**Do not renumber or delete `migrations/0002`.** `d1_migrations` records
+applied migrations by *name*, so the file stays under its own and holds no
+rows (ADR-0099).
 
 ### File previews
 
@@ -394,8 +393,8 @@ only writer and sets or clears the hint with the same expiry, so a session
 extended in `getSession` extends the hint too. `getSession` also restores a
 missing hint for the owner, and any refusal deletes a stale one. Scripts read
 it through `hasOwnerHint()` (`src/lib/owner-hint.ts`), which holds the one
-name: the /files hold (`owner-view.ts`) and the blog edit
-links. It is a hint, not a permission: nothing is granted on it.
+name: the /files hold (`owner-view.ts`), the blog edit links, and the player,
+which drops a private file's saved playback without it. It is a hint, not a permission: nothing is granted on it.
 
 **Expired sessions are swept by a daily Cron Trigger**, not by requests.
 `wrangler.jsonc`'s `main` is `src/worker.ts`, which wraps the adapter's
@@ -441,7 +440,7 @@ there and never rendered, so nothing that re-renders can drop it. It lives in
 the floating box (`src/components/player/MiniPlayer.astro`, in `Layout` with
 `transition:persist`), or docked in the /files preview of the same file while
 that is open (`useDock` in `MediaPreview.tsx`). Previews own no `<video>` or
-`<audio>`: they call `play`, `toggle` and `dock`, and read `usePlayer()`.
+`<audio>`: they call `play`, `toggle` and `dock`, and read `usePlayerValue()`.
 
 **The box holds the element in a shadow root.** After every swap the router
 replaces each `<video>` and `<audio>` it can find in the new body with a fresh,
@@ -524,7 +523,7 @@ set there and nowhere else.
 
 **An `svg:` picture is rebuilt from the shapes' `data-level` (0 to 4) alone**
 (`svgPicture` in `field.ts`): the page's own fills, classes and strokes are
-dropped. The guestbook map (`GuestbookMap.astro`) sets the levels, and it
+dropped. The guestbook map (`GuestbookMapIsland.astro`) sets the levels, and it
 arrives in a server island, so the field waits for the selector to match.
 
 **The mark is drawn exactly only when it lands on lattice vertices.**
@@ -594,8 +593,8 @@ The pointer still adds to `lum`. Glyph pictures (`mark`,
 `text:`, `svg:`) keep `floor(lum * 4.999)`, lit or not.
 
 **The five levels are read from the palette's custom properties** at start,
-the same ones `Contributions.astro` mixes, so change the colours in
-`global.css` and nowhere else.
+the same ones its `[data-level]` rules mix for the contribution graph and the
+home swatches, so change the colours in `global.css` and nowhere else.
 
 **A moving pointer uncovers the lattice anywhere on the page**, in the
 margins and gaps the tiles leave. Then the whole viewport is shaded, so it
@@ -603,7 +602,7 @@ lasts only `POINTER_LINGER_MS` past the last movement; never let it run at
 rest.
 
 **It is the only standing `requestAnimationFrame` loop on the site** (the page
-wipe's runs for half a second per navigation) and stops when the
+wipe's runs only while it closes, 0.26s, and opens, 0.46s) and stops when the
 field is off screen, the tab is hidden, or motion is reduced or Live updates
 is off (then it draws one still frame). Keep new motion out of it unless it is
 the field's own.
@@ -651,7 +650,6 @@ rewrites files wholesale and buries real changes.
 the tab fronted, so scroll events never dispatch. Scroll-dependent logic cannot
 be verified there; extract the decision and unit-test it (see
 `src/lib/edge-fade.ts`).
-<!-- /MAINTENANCE -->
 
 ---
 

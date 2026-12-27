@@ -1,8 +1,8 @@
 ---
 import Figure from "@/components/home/Figure.astro";
-import { getProfile } from "@/lib/github";
+import { getProfile, type Profile } from "@/lib/github";
 
-let profile: Awaited<ReturnType<typeof getProfile>> = null;
+let profile: Profile | null = null;
 try {
   profile = await getProfile();
 } catch (error) {

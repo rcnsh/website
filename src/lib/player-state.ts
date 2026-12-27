@@ -49,11 +49,7 @@ export function parseSavedPlayback(
 }
 
 export function needsOwner(url: string, base: string): boolean {
-  try {
-    return new URL(url, base).pathname === DOWNLOAD_PATH;
-  } catch {
-    return false;
-  }
+  return new URL(url, base).pathname === DOWNLOAD_PATH;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

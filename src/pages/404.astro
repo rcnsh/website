@@ -3,16 +3,16 @@ import Layout from "@/layouts/Layout.astro";
 import Icon from "@/components/Icon.astro";
 import { getPosts } from "@/lib/blog";
 import { nav, pages, site, uses } from "@/lib/site";
+import { thingCount } from "@/lib/uses";
 
 const page = pages.notFound;
 
 const posts = (await getPosts()).length;
-const things = uses.groups.reduce((sum, group) => sum + group.items.length, 0);
 
 const subtitles: Record<string, string> = {
   "/": site.name,
   "/blog": `${posts} post${posts === 1 ? "" : "s"}`,
-  "/uses": `${things} things`,
+  "/uses": `${thingCount(uses.groups)} things`,
 };
 ---
 
@@ -20,7 +20,7 @@ const subtitles: Record<string, string> = {
   <div class="bento pb-6 min-[1021px]:min-h-[55vh] min-[1021px]:content-center">
     <section
       data-lattice="text:404"
-      class="tile page-hero col-span-12 min-h-[420px] px-9 py-8 max-sm:min-h-[340px] max-sm:px-[22px] max-sm:py-[26px] min-[1021px]:col-span-6 min-[1021px]:row-span-3"
+      class="tile page-hero col-span-12 min-h-[420px] max-sm:min-h-[340px] min-[1021px]:col-span-6 min-[1021px]:row-span-3"
       aria-labelledby="nf-title"
     >
       <p class="label">Error 404</p>

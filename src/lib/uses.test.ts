@@ -27,8 +27,7 @@ const groups: UsesGroup[] = [
 ];
 
 test("the daily driver is the first physical thing", () => {
-  assert.equal(dailyDriver(groups)?.name, "Laptop");
-  assert.equal(dailyDriver([]), undefined);
+  assert.equal(dailyDriver(groups).name, "Laptop");
 });
 
 test("the driver fact keeps the last part of its detail", () => {

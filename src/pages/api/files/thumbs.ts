@@ -69,9 +69,7 @@ export const POST: APIRoute = async ({ request, cookies, url, locals }) => {
     const problem = thumbPartProblem(name, value.type, bytes);
     if (problem) return privateJson({ error: problem }, 400);
 
-    const target = thumbKey(key, name);
-    if (!target) return privateJson({ error: "Invalid source key" }, 400);
-    parts.push({ kind: name, target, bytes });
+    parts.push({ kind: name, target: thumbKey(key, name)!, bytes });
   }
 
   if (parts.length === 0) return privateJson({ error: "Nothing to store" }, 400);

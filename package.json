@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.18.0 || >=23.6.0"
   },
   "scripts": {
     "dev": "npm run generate && astro dev",
@@ -29,8 +29,7 @@
     "cf-types": "wrangler types",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply rcnsh --local",
-    "db:migrate:remote": "wrangler d1 migrations apply rcnsh --remote",
-    "db:studio": "drizzle-kit studio"
+    "db:migrate:remote": "wrangler d1 migrations apply rcnsh --remote"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.2.1",
@@ -65,7 +64,6 @@
     "@types/d3-geo": "^3.1.1",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
-    "@types/shell-quote": "^1.7.5",
     "@types/topojson-client": "^3.1.5",
     "d3-geo": "^3.1.1",
     "drizzle-kit": "^0.31.10",
@@ -78,7 +76,6 @@
   },
   "allowScripts": {
     "workerd@1.20260804.1": true,
-    "esbuild@0.18.20": true,
     "esbuild@0.25.12": true,
     "esbuild@0.28.2": true,
     "esbuild@0.28.1": true

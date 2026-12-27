@@ -8,7 +8,7 @@ type Play = {
   credits: { id: string | null; name: string }[];
 };
 
-export type ListeningSummary = {
+type ListeningSummary = {
   plays: number;
   tracks: number;
   artists: number;

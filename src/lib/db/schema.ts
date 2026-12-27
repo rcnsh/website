@@ -42,6 +42,3 @@ export const fileVisibility = sqliteTable("file_visibility", {
     .notNull()
     .default(sql`(unixepoch())`),
 });
-
-export type GuestbookEntry = typeof guestbook.$inferSelect;
-export type Session = typeof sessions.$inferSelect;

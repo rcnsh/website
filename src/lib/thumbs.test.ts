@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   publicUrl,
   isThumbKind,
-  isVisibleKey,
   parsePeaksSidecar,
   parseStripSidecar,
   thumbKey,
@@ -26,13 +25,6 @@ describe("thumbs route key validation", () => {
     assert.equal(thumbKey("a.flac", "peaks.json"), ".thumbs/a.flac.peaks.json");
   });
 
-  test("every accepted target starts with .thumbs/", () => {
-    for (const kind of Object.keys(THUMB_KINDS)) {
-      if (!isThumbKind(kind)) assert.fail(kind);
-      assert.ok(thumbKey("x/y.mp4", kind)?.startsWith(".thumbs/"));
-    }
-  });
-
   const refused: [string, string][] = [
     ["empty", ""],
     ["traversal", "../secret.mp4"],
@@ -50,14 +42,13 @@ describe("thumbs route key validation", () => {
   ];
   for (const [what, key] of refused) {
     test(`refuses ${what}`, () => {
-      assert.equal(isVisibleKey(key), false);
       assert.equal(thumbKey(key, "poster.webp"), null);
     });
   }
 
   test("dots inside a name are fine; only a leading dot hides", () => {
-    assert.ok(isVisibleKey("v1.2/clip.final.mp4"));
-    assert.ok(isVisibleKey("music/Artist - Song (Live).flac"));
+    assert.ok(thumbKey("v1.2/clip.final.mp4", "poster.webp"));
+    assert.ok(thumbKey("music/Artist - Song (Live).flac", "poster.webp"));
   });
 
   test("only the four preview files are kinds", () => {

@@ -1,19 +1,19 @@
 import type { z } from "zod";
 import { deadline } from "./upstream.ts";
 
-export type WarehouseEnv = {
+type WarehouseEnv = {
   MUSIC_WAREHOUSE_URL?: string;
   MUSIC_WAREHOUSE_TOKEN?: string;
 };
 
-export type Cache = <T>(
+type Cache = <T>(
   key: string,
   freshForSeconds: number,
   loader: () => Promise<T>,
   options?: { maxStaleSeconds?: number },
 ) => Promise<T>;
 
-export type ReadCache = {
+type ReadCache = {
   key: string;
   freshForSeconds: number;
   maxStaleSeconds?: number;
@@ -24,12 +24,6 @@ export type Read<T> = {
   schema: z.ZodType<T>;
   cache?: ReadCache;
 };
-
-export class WarehouseNotConfigured extends Error {
-  constructor() {
-    super("music-warehouse is not configured.");
-  }
-}
 
 export class WarehouseShapeError extends Error {
   constructor(path: string, cause: z.ZodError) {
@@ -48,7 +42,7 @@ export function createWarehouse({
 }) {
   async function load<T>(path: string, schema: z.ZodType<T>): Promise<T> {
     const { MUSIC_WAREHOUSE_URL: base, MUSIC_WAREHOUSE_TOKEN: token } = env;
-    if (!base || !token) throw new WarehouseNotConfigured();
+    if (!base || !token) throw new Error("music-warehouse is not configured.");
 
     const response = await fetch(`${base.replace(/\/$/, "")}${path}`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -73,5 +67,3 @@ export function createWarehouse({
     },
   };
 }
-
-export type Warehouse = ReturnType<typeof createWarehouse>;

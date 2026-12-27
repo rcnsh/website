@@ -6,8 +6,8 @@ only installed from npm, not copied into the repository, are not listed here.
 
 ## Lucide
 
-The SVG icon markup in `src/components/icons.ts` is copied from
-[Lucide](https://github.com/lucide-icons/lucide). Its license, verbatim:
+The SVG icon markup in `src/components/icons.ts`, except the GitHub mark, is
+copied from [Lucide](https://github.com/lucide-icons/lucide). Its license, verbatim:
 
 ```text
 ISC License

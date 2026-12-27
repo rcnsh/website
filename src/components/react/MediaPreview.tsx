@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { Input } from "mediabunny";
-import { formatDay } from "@/lib/files-nav";
-import type { MediaMeta } from "@/lib/media-meta";
+import { baseName, formatDay } from "@/lib/files-nav";
+import type { FolderThumbs } from "@/lib/media";
 import { dequantizePeaks, frameAt, spriteLayout, type SpriteLayout } from "@/lib/preview-math";
+import { audioDuration, previewStored } from "@/lib/preview-state";
 import type { R2Listing } from "@/lib/r2";
 import {
   parsePeaksSidecar,
   parseStripSidecar,
   publicUrl,
-  type ThumbKind,
+  thumbSet,
   type ThumbSet,
 } from "@/lib/thumbs";
 import { fileKind, formatBytes } from "@/lib/utils";
@@ -24,21 +25,16 @@ import { DownloadIcon, FileIcon, PauseIcon, PlayIcon } from "@/components/files/
 import { usePlayerValue } from "@/components/player/usePlayer";
 import { formatClock } from "@/lib/clock";
 import { dock, play, toggle as togglePlayback } from "@/lib/player";
-import type { PlayerTrack } from "@/lib/player-state";
+import type { PlayerKind, PlayerTrack } from "@/lib/player-state";
+import { prefixOf } from "../../../shared/visibility.ts";
 
 const VISITOR_WAVEFORM_MAX_BYTES = 64 * 1024 * 1024;
 
-type Supported = Extract<MediaMeta, { supported: true }> & { thumbs?: ThumbSet; uploaded?: number };
+type Supported = Extract<Meta, { supported: true }>;
 
-export type PreviewKind = "video" | "audio";
-
-export function previewKind(name: string): PreviewKind | null {
+export function previewKind(name: string): PlayerKind | null {
   const kind = fileKind(name);
   return kind === "video" || kind === "audio" ? kind : null;
-}
-
-function isTeardown(error: unknown): boolean {
-  return error instanceof Error && error.name === "InputDisposedError";
 }
 
 function useDock(fileKey: string, current: boolean) {
@@ -48,25 +44,44 @@ function useDock(fileKey: string, current: boolean) {
   );
 }
 
-function trackFor(key: string, url: string, meta: Supported, kind: PlayerTrack["kind"], poster?: string | null): PlayerTrack {
+function trackFor(key: string, url: string, meta: Supported, kind: PlayerKind, poster?: string | null): PlayerTrack {
   return {
     key,
     url,
-    title: meta.tags.title ?? key.split("/").pop() ?? key,
+    title: meta.tags.title ?? baseName(key),
     ...(meta.tags.artist ? { artist: meta.tags.artist } : {}),
     kind,
     ...(poster ? { poster } : {}),
   };
 }
 
-export type PlaybackControl = RefObject<(() => void) | null>;
+type PlaybackControl = RefObject<(() => void) | null>;
+
+function usePlaybackControl(track: PlayerTrack, current: boolean, control: PlaybackControl): () => void {
+  const trackRef = useRef(track);
+  trackRef.current = track;
+
+  const toggle = useCallback(() => {
+    if (current) togglePlayback();
+    else play(trackRef.current, 0);
+  }, [current]);
+
+  useEffect(() => {
+    control.current = toggle;
+    return () => {
+      control.current = null;
+    };
+  }, [control, toggle]);
+
+  return toggle;
+}
 
 type Props = {
   fileKey: string;
-  kind: PreviewKind;
+  kind: PlayerKind;
   size: number;
   bucketBase: string;
-  control?: PlaybackControl;
+  control: PlaybackControl;
 };
 
 export default function MediaPreview({ fileKey, kind, size, bucketBase, control }: Props) {
@@ -86,8 +101,7 @@ export default function MediaPreview({ fileKey, kind, size, bucketBase, control 
     };
   }, [fileKey, revision]);
 
-  const folder = fileKey.slice(0, fileKey.lastIndexOf("/") + 1);
-  const name = fileKey.slice(folder.length);
+  const name = baseName(fileKey);
 
   return (
     <div>
@@ -111,10 +125,10 @@ export default function MediaPreview({ fileKey, kind, size, bucketBase, control 
       )}
 
       {meta?.supported && <Details meta={meta} size={size} />}
-      {meta?.supported && <ThumbsNote kind={kind} thumbs={meta.thumbs} base={bucketBase} />}
+      {meta?.supported && <ThumbsNote thumbs={meta.thumbs} base={bucketBase} />}
 
       {bucketBase && (
-        <Backfill folder={folder} base={bucketBase} onDone={() => setRevision((r) => r + 1)} />
+        <Backfill folder={prefixOf(fileKey)} base={bucketBase} onDone={() => setRevision((r) => r + 1)} />
       )}
     </div>
   );
@@ -206,10 +220,10 @@ export function DetailList({ rows }: { rows: [string, string][] }) {
   );
 }
 
-function ThumbsNote({ kind, thumbs, base }: { kind: PreviewKind; thumbs?: ThumbSet; base: string }) {
+function ThumbsNote({ thumbs, base }: { thumbs: ThumbSet; base: string }) {
   const owner = useIsOwner();
   if (!base || !owner) return null;
-  const stored = kind === "video" ? thumbs?.poster && thumbs.strip : thumbs?.peaks;
+  const stored = previewStored(thumbs);
   return (
     <p className={stored ? "fb-thumbs" : "fb-thumbs live"}>
       <i aria-hidden="true" />
@@ -224,7 +238,16 @@ const STAGE_MAX_HEIGHT = 320;
 
 const STRIP_CELLS = 8;
 
-type VideoState = "loading" | "ready" | "undecodable";
+type VideoState = "loading" | "building" | "done" | "undecodable";
+
+type PreviewProps = {
+  fileKey: string;
+  url: string;
+  base: string;
+  meta: Supported;
+  size: number;
+  control: PlaybackControl;
+};
 
 function spriteStyle(strip: StripView, frame: number): React.CSSProperties {
   const { columns, rows } = strip.layout;
@@ -244,14 +267,7 @@ function VideoPreview({
   meta,
   size,
   control,
-}: {
-  fileKey: string;
-  url: string;
-  base: string;
-  meta: Supported;
-  size: number;
-  control?: PlaybackControl;
-}) {
+}: PreviewProps) {
   const [state, setState] = useState<VideoState>("loading");
   const [poster, setPoster] = useState<string | null>(null);
   const [strip, setStrip] = useState<StripView | null>(null);
@@ -272,12 +288,12 @@ function VideoPreview({
     let input: Input | null = null;
 
     (async () => {
-      const posterUrl = meta.thumbs?.poster ? thumbUrl(base, fileKey, "poster.webp") : null;
+      const posterUrl = meta.thumbs.poster ? thumbUrl(base, fileKey, "poster.webp", meta.uploaded) : null;
       if (posterUrl) setPoster(posterUrl);
 
       let haveStrip = false;
-      const stripUrl = meta.thumbs?.strip ? thumbUrl(base, fileKey, "strip.webp") : null;
-      const sidecarUrl = meta.thumbs?.strip ? thumbUrl(base, fileKey, "strip.json") : null;
+      const stripUrl = meta.thumbs.strip ? thumbUrl(base, fileKey, "strip.webp", meta.uploaded) : null;
+      const sidecarUrl = meta.thumbs.strip ? thumbUrl(base, fileKey, "strip.json", meta.uploaded) : null;
       if (stripUrl && sidecarUrl) {
         try {
           const sidecar = parseStripSidecar(await fetchJson(sidecarUrl));
@@ -298,7 +314,7 @@ function VideoPreview({
       }
 
       if (posterUrl && haveStrip) {
-        if (live) setState("ready");
+        if (live) setState("done");
         return;
       }
 
@@ -317,9 +333,9 @@ function VideoPreview({
         if (!live) return;
         if (canvas) setPoster(preview.toDataUrl(canvas));
       }
-      if (live) setState("ready");
 
       if (!haveStrip) {
+        if (live) setState("building");
         const generated = await preview.renderStrip(track, timing);
         if (!live) return;
         setStrip({
@@ -328,10 +344,11 @@ function VideoPreview({
           timestamps: generated.timestamps,
         });
       }
+      if (live) setState("done");
     })().catch((error) => {
-      if (!live || isTeardown(error)) return;
+      if (!live) return;
       console.error("[files] video preview failed", error);
-      setState("ready");
+      setState("done");
     });
 
     return () => {
@@ -341,16 +358,7 @@ function VideoPreview({
   }, [fileKey, url, base, meta]);
 
   const track = trackFor(fileKey, url, meta, "video", poster);
-  const trackRef = useRef(track);
-  trackRef.current = track;
-
-  useEffect(() => {
-    if (!control) return;
-    control.current = () => (playing ? togglePlayback() : play(trackRef.current, 0));
-    return () => {
-      control.current = null;
-    };
-  }, [control, playing]);
+  usePlaybackControl(track, playing, control);
 
   if (state === "undecodable" || failed) {
     return (
@@ -358,7 +366,7 @@ function VideoPreview({
         {failed && <span ref={host} hidden />}
         <Fallback
           url={url}
-          name={fileKey.split("/").pop() ?? fileKey}
+          name={baseName(fileKey)}
           size={size}
           meta={meta}
           message={
@@ -366,7 +374,7 @@ function VideoPreview({
               ? "This browser can't decode this video."
               : "This browser can't play this video."
           }
-          onRetry={failed ? () => play(trackRef.current, 0) : undefined}
+          onRetry={failed ? () => play(track, 0) : undefined}
         />
       </>
     );
@@ -412,36 +420,36 @@ function VideoPreview({
             </span>
           )}
           {strip && scrub !== null && (
-            <span className="scrub" style={{ width: `${((scrub + 1) / strip.layout.frames) * 100}%` }} />
+            <span className="scrub bg-brand-gradient" style={{ width: `${((scrub + 1) / strip.layout.frames) * 100}%` }} />
           )}
-          {state === "ready" && !strip && <span className="hint">building filmstrip…</span>}
+          {state === "building" && !strip && <span className="hint">building filmstrip…</span>}
         </button>
       )}
 
-      <fieldset className={strip ? "fb-strip" : "fb-strip pending"}>
-        <legend className="sr-only">Frame strip</legend>
-        {cells.map((frame) => {
-          const at = strip?.timestamps[frame] ?? 0;
-          return (
-            <button
-              key={frame}
-              type="button"
-              disabled={!strip}
-              tabIndex={strip ? 0 : -1}
-              aria-label={strip ? `Play from ${formatClock(at)}` : "Frame not drawn yet"}
-              title={strip ? formatClock(at) : undefined}
-              className={scrub === frame ? "on" : undefined}
-              style={strip ? spriteStyle(strip, frame) : undefined}
-              onClick={() => strip && play(track, at)}
-            />
-          );
-        })}
-      </fieldset>
+      {(strip || state !== "done") && (
+        <fieldset className={strip ? "fb-strip" : "fb-strip pending"}>
+          <legend className="sr-only">Frame strip</legend>
+          {cells.map((frame) => {
+            const at = strip?.timestamps[frame] ?? 0;
+            return (
+              <button
+                key={frame}
+                type="button"
+                disabled={!strip}
+                tabIndex={strip ? 0 : -1}
+                aria-label={strip ? `Play from ${formatClock(at)}` : "Frame not drawn yet"}
+                title={strip ? formatClock(at) : undefined}
+                className={scrub === frame ? "on" : undefined}
+                style={strip ? spriteStyle(strip, frame) : undefined}
+                onClick={() => play(track, at)}
+              />
+            );
+          })}
+        </fieldset>
+      )}
     </>
   );
 }
-
-type AudioState = "loading" | "ready" | "undecodable";
 
 function AudioPreview({
   fileKey,
@@ -450,20 +458,15 @@ function AudioPreview({
   meta,
   size,
   control,
-}: {
-  fileKey: string;
-  url: string;
-  base: string;
-  meta: Supported;
-  size: number;
-  control?: PlaybackControl;
-}) {
-  const [state, setState] = useState<AudioState>("loading");
+}: PreviewProps) {
+  const [undecodable, setUndecodable] = useState(false);
   const [cover, setCover] = useState<ImageBitmap | null>(null);
-  const [peaks, setPeaks] = useState<{ values: Float32Array; done: number } | null>(null);
+  const [peaks, setPeaks] = useState<{ values: Float32Array; done: number; duration: number } | null>(null);
   const [skipped, setSkipped] = useState(false);
+  const [drawFailed, setDrawFailed] = useState(false);
   const current = usePlayerValue((snapshot) => snapshot.track?.key === fileKey);
   const position = usePlayerValue((snapshot) => (snapshot.track?.key === fileKey ? snapshot.time : 0));
+  const playerDuration = usePlayerValue((snapshot) => (snapshot.track?.key === fileKey ? snapshot.duration : 0));
   const paused = usePlayerValue((snapshot) => (snapshot.track?.key === fileKey ? snapshot.paused : true));
   const failed = usePlayerValue((snapshot) => snapshot.track?.key === fileKey && snapshot.failed);
   const host = useDock(fileKey, current);
@@ -472,15 +475,17 @@ function AudioPreview({
     let live = true;
     let input: Input | null = null;
     setSkipped(false);
+    setDrawFailed(false);
+    setUndecodable(false);
 
     (async () => {
       let havePeaks = false;
-      const peaksUrl = meta.thumbs?.peaks ? thumbUrl(base, fileKey, "peaks.json") : null;
+      const peaksUrl = meta.thumbs.peaks ? thumbUrl(base, fileKey, "peaks.json", meta.uploaded) : null;
       if (peaksUrl) {
         try {
           const sidecar = parsePeaksSidecar(await fetchJson(peaksUrl));
           if (sidecar && live) {
-            setPeaks({ values: dequantizePeaks(sidecar.peaks), done: 1 });
+            setPeaks({ values: dequantizePeaks(sidecar.peaks), done: 1, duration: sidecar.duration });
             havePeaks = true;
           }
         } catch {
@@ -490,10 +495,7 @@ function AudioPreview({
       const wantCover = meta.tags.coverArt;
       const tooLarge = !havePeaks && size > VISITOR_WAVEFORM_MAX_BYTES;
       if (tooLarge) setSkipped(true);
-      if ((havePeaks || tooLarge) && !wantCover) {
-        if (live) setState("ready");
-        return;
-      }
+      if ((havePeaks || tooLarge) && !wantCover) return;
 
       const preview = await loadPreview();
       if (!live) return;
@@ -507,26 +509,23 @@ function AudioPreview({
         }
         setCover(bitmap);
       }
-      if (havePeaks || tooLarge) {
-        setState("ready");
-        return;
-      }
+      if (havePeaks || tooLarge) return;
 
       const track = await input.getPrimaryAudioTrack();
       if (!track || !(await track.canDecode())) {
-        if (live) setState("undecodable");
+        if (live) setUndecodable(true);
         return;
       }
-      if (live) setState("ready");
 
       const timing = await preview.trackTiming(track, meta.duration);
       await preview.computePeaks(track, timing, (values, done) => {
-        if (live) setPeaks({ values: values.slice(), done });
+        if (live) setPeaks({ values: values.slice(), done, duration: timing.duration });
       });
     })().catch((error) => {
-      if (!live || isTeardown(error)) return;
+      if (!live) return;
+      setPeaks(null);
+      setDrawFailed(true);
       console.error("[files] audio preview failed", error);
-      setState("ready");
     });
 
     return () => {
@@ -538,45 +537,28 @@ function AudioPreview({
   useEffect(() => () => cover?.close(), [cover]);
 
   const track = trackFor(fileKey, url, meta, "audio");
-  const trackRef = useRef(track);
-  trackRef.current = track;
+  const toggle = usePlaybackControl(track, current, control);
 
-  const toggle = useCallback(() => {
-    if (current) togglePlayback();
-    else play(trackRef.current, 0);
-  }, [current]);
+  const duration = audioDuration(playerDuration, meta.duration, peaks?.duration);
+  const seek = (fraction: number) => {
+    if (duration > 0) play(track, fraction * duration);
+  };
 
-  useEffect(() => {
-    if (!control) return;
-    control.current = toggle;
-    return () => {
-      control.current = null;
-    };
-  }, [control, toggle]);
-
-  const duration = meta.duration ?? 0;
-  const seek = useCallback(
-    (fraction: number) => {
-      if (duration > 0) play(trackRef.current, fraction * duration);
-    },
-    [duration],
-  );
-
-  if (state === "undecodable" || failed) {
+  if (undecodable || failed) {
     return (
       <>
         {failed && <span ref={host} hidden />}
         <Fallback
           url={url}
-          name={fileKey.split("/").pop() ?? fileKey}
+          name={baseName(fileKey)}
           size={size}
           meta={meta}
           message={
-            state === "undecodable"
+            undecodable
               ? "This browser can't decode this audio."
               : "This browser can't play this audio."
           }
-          onRetry={failed ? () => play(trackRef.current, 0) : undefined}
+          onRetry={failed ? () => play(track, 0) : undefined}
         />
       </>
     );
@@ -601,6 +583,8 @@ function AudioPreview({
           <p className="fb-toobig">
             Too large to draw a waveform in the browser ({formatBytes(size)}). Playback still streams.
           </p>
+        ) : drawFailed ? (
+          <p className="fb-toobig">Couldn't draw the waveform. Playback still works.</p>
         ) : (
           <div className="placeholder-block h-16 w-full rounded-[5px]" />
         )}
@@ -624,7 +608,8 @@ function AudioPreview({
             />
           ) : null}
           <span>
-            {formatClock(position)} / {formatClock(duration)}
+            {formatClock(position)}
+            {duration > 0 && ` / ${formatClock(duration)}`}
           </span>
         </div>
         <span ref={host} hidden />
@@ -676,15 +661,15 @@ export function Waveform({
     const context = element?.getContext("2d");
     if (!element || !context || width === 0) return;
 
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = window.devicePixelRatio;
     element.width = Math.round(width * ratio);
     element.height = Math.round(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
 
     const styles = getComputedStyle(element);
-    const played = styles.getPropertyValue("--color-brand-alt").trim() || "#9aa2dd";
-    const rest = styles.getPropertyValue("--color-line").trim() || "#3f3d3a";
+    const played = styles.getPropertyValue("--color-brand-alt").trim();
+    const rest = styles.getPropertyValue("--color-line").trim();
 
     let loudest = 0;
     for (const p of peaks) if (p > loudest) loudest = p;
@@ -769,8 +754,6 @@ function useIsOwner(): boolean {
   return owner;
 }
 
-type FolderThumbs = Record<string, { uploaded: number; kinds: ThumbKind[] }>;
-
 async function postWithRetry(form: FormData): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const response = await fetch("/api/files/thumbs", { method: "POST", body: form });
@@ -780,18 +763,11 @@ async function postWithRetry(form: FormData): Promise<Response> {
   }
 }
 
-function complete(entry: FolderThumbs[string] | undefined, uploaded: number, kind: PreviewKind) {
-  if (!entry || entry.uploaded !== uploaded) return false;
-  const has = (k: ThumbKind) => entry.kinds.includes(k);
-  return kind === "video"
-    ? has("poster.webp") && has("strip.webp") && has("strip.json")
-    : has("peaks.json");
-}
-
 type Progress = { done: number; total: number; current: string | null; stored: number; skipped: number; failed: number };
 
 export function Backfill({ folder, base, onDone }: { folder: string; base: string; onDone?: () => void }) {
   const owner = useIsOwner();
+  const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cancelled = useRef(false);
@@ -814,6 +790,8 @@ export function Backfill({ folder, base, onDone }: { folder: string; base: strin
       setError("This browser can't encode WebP. Run this from Chrome or Firefox.");
       return;
     }
+    setRunning(true);
+    setProgress(null);
     try {
       const prefix = encodeURIComponent(folder);
       const [listing, existing] = await Promise.all([
@@ -828,26 +806,26 @@ export function Backfill({ folder, base, onDone }: { folder: string; base: strin
       const thumbs = existing.thumbs;
 
       const todo = listing.files.flatMap(([name, , uploaded]) => {
-        const kind = previewKind(name);
-        return kind && !complete(thumbs[name], uploaded, kind) ? [{ name, kind }] : [];
+        const entry = thumbs[name];
+        const stored = entry?.uploaded === uploaded && previewStored(thumbSet(entry.kinds));
+        return previewKind(name) && !stored ? [name] : [];
       });
 
       const tally: Progress = { done: 0, total: todo.length, current: null, stored: 0, skipped: 0, failed: 0 };
-      setProgress({ ...tally });
       const preview = await loadPreview();
 
-      for (const { name } of todo) {
+      for (const name of todo) {
         if (cancelled.current) break;
         const key = folder + name;
         setProgress({ ...tally, current: name });
         try {
           const built = await preview.buildThumbs(publicUrl(base, key));
-          if (!built.ok) {
+          if (!built) {
             tally.skipped++;
           } else {
             const form = new FormData();
             form.set("key", key);
-            for (const [kind, blob] of Object.entries(built.parts)) form.set(kind, blob, kind);
+            for (const [kind, blob] of Object.entries(built)) form.set(kind, blob, kind);
             const response = await postWithRetry(form);
             if (!response.ok) throw new Error(`upload ${response.status}`);
             tally.stored++;
@@ -857,22 +835,20 @@ export function Backfill({ folder, base, onDone }: { folder: string; base: strin
           tally.failed++;
         }
         tally.done++;
-        setProgress({ ...tally });
       }
 
-      setProgress({ ...tally, current: null });
+      setProgress({ ...tally });
       onDone?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Backfill failed");
-      setProgress(null);
+    } finally {
+      setRunning(false);
     }
   };
 
-  const running = progress !== null && progress.current !== null;
-
   return (
     <div className="fb-backfill">
-      {running ? (
+      {running && progress ? (
         <>
           <span className="max-w-full truncate">
             {progress.done + 1} of {progress.total}: {progress.current}
@@ -889,8 +865,8 @@ export function Backfill({ folder, base, onDone }: { folder: string; base: strin
         </>
       ) : (
         <>
-          <button type="button" onClick={run} className="fb-btn">
-            Generate previews for this folder
+          <button type="button" onClick={run} disabled={running} className="fb-btn">
+            {running ? "Checking this folder…" : "Generate previews for this folder"}
           </button>
           {progress && (
             <span>

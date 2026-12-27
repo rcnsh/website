@@ -14,12 +14,7 @@ const OUT = path.join(ROOT, "src/lib/world.ts");
 const WIDTH = 820;
 const HEIGHT = 400;
 
-const alpha2For = (numeric: string): string | null =>
-  isoCountries.numericToAlpha2(numeric) ?? null;
-
 const SKIP_NUMERIC = new Set(["010"]);
-
-type Country = { id: string; name: string };
 
 async function main() {
   const topology = atlas as unknown as Topology;
@@ -34,8 +29,18 @@ async function main() {
 
   const shapes: string[] = [];
   const drawn = new Set<string>();
-  let placed = 0;
   const round = (n: number) => Math.round(n * 10) / 10;
+
+  const markerFor = (country: GeoJSON.Feature): [number, number] => {
+    const { geometry } = country;
+    const [[left], [right]] = toPath.bounds(country);
+    if (geometry.type !== "MultiPolygon" || right - left < WIDTH / 2) return toPath.centroid(country);
+
+    const [largest] = geometry.coordinates
+      .map((coordinates) => ({ type: "Polygon" as const, coordinates }))
+      .sort((a, b) => toPath.area(b) - toPath.area(a));
+    return toPath.centroid(largest!);
+  };
 
   for (const country of collection.features) {
     const numeric = String(country.id ?? "").padStart(3, "0");
@@ -45,15 +50,12 @@ async function main() {
     const d = toPath(country);
     if (!d) continue;
 
-    const code = alpha2For(numeric);
-    if (code) {
-      placed += 1;
-      drawn.add(code);
-    }
+    const code = isoCountries.numericToAlpha2(numeric);
+    if (code) drawn.add(code);
 
-    const { name } = (country.properties ?? {}) as Partial<Country>;
+    const { name } = country.properties ?? {};
 
-    const [cx, cy] = toPath.centroid(country);
+    const [cx, cy] = markerFor(country);
     const area = toPath.area(country);
 
     shapes.push(
@@ -68,30 +70,25 @@ async function main() {
     (detailed as unknown as Topology).objects.countries!,
   ) as unknown as GeoJSON.FeatureCollection;
 
-  const markers: string[] = [];
-
   for (const country of fine.features) {
     const numeric = String(country.id ?? "").padStart(3, "0");
     if (SKIP_NUMERIC.has(numeric)) continue;
 
-    const code = alpha2For(numeric);
+    const code = isoCountries.numericToAlpha2(numeric);
     if (!code || drawn.has(code)) continue;
 
-    const [cx, cy] = toPath.centroid(country);
+    const [cx, cy] = markerFor(country);
     if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
 
-    const { name } = (country.properties ?? {}) as Partial<Country>;
+    const { name } = country.properties ?? {};
 
     drawn.add(code);
-    placed += 1;
-    markers.push(
+    shapes.push(
       `  { code: ${JSON.stringify(code)}, name: ${JSON.stringify(
         name ?? code,
       )}, area: 0, cx: ${round(cx)}, cy: ${round(cy)}, d: "" },`,
     );
   }
-
-  shapes.push(...markers);
 
   const missing = Object.keys(isoCountries.getAlpha2Codes()).filter(
     (code) => !drawn.has(code) && code !== "AQ",
@@ -114,7 +111,6 @@ async function main() {
 export const TINY_AREA = 45;
 
 export const WORLD_VIEWBOX = "0 0 ${WIDTH} ${HEIGHT}" as const;
-export const WORLD_SIZE = { width: ${WIDTH}, height: ${HEIGHT} } as const;
 
 export const WORLD_SHAPES: readonly WorldShape[] = [
 ${shapes.join("\n")}
@@ -125,7 +121,7 @@ ${shapes.join("\n")}
 
   const kb = Math.round(Buffer.byteLength(source) / 1024);
   console.log(
-    `[world] ${shapes.length} outlines, ${placed} with an ISO code — ${kb} KB to src/lib/world.ts`,
+    `[world] ${shapes.length} outlines, ${drawn.size} with an ISO code — ${kb} KB to src/lib/world.ts`,
   );
 }
 

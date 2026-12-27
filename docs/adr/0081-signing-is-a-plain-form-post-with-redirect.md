@@ -1,6 +1,6 @@
 # 0081. Signing and deleting are plain form posts that redirect back
 
-`src/components/react/GuestbookForm.tsx` renders a normal `<form method="POST">` to `/api/guestbook/sign`. It works without JavaScript, and it lets the router submit it with `fetch` and swap in the page it lands on, so the site-wide player keeps playing. React only reports the remaining character count and adds a pending state.
+`src/components/react/GuestbookForm.tsx` renders a normal `<form method="POST">` to `/api/guestbook/sign`, so the router can submit it with `fetch` and swap in the page it lands on, and the site-wide player keeps playing. React only reports the remaining character count and adds a pending state.
 
 `/api/guestbook/sign` answers with a 303 redirect to `/guestbook`, carrying `?posted` or `?error=<code>` and the fragment `#gb-sign`. Post/redirect/get means a reload or Back never re-submits, and the fragment brings the reader back to the form and its status line. `/api/guestbook/delete` redirects to `/guestbook` the same way.
 

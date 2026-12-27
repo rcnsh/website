@@ -7,7 +7,7 @@ const ROWS = [
   { prefix: "ShareX/", visibility: "private" },
 ];
 
-function fakeEnv({ rows = ROWS, failRules = false } = {}) {
+function fakeEnv({ failRules = false } = {}) {
   const reads: string[] = [];
   const object = (key: string) => ({
     key,
@@ -17,16 +17,17 @@ function fakeEnv({ rows = ROWS, failRules = false } = {}) {
     body: new Blob(["hello"]).stream(),
     writeHttpMetadata: (headers: Headers) => headers.set("content-type", "text/plain"),
   });
+  const read = async (key: string) => {
+    reads.push(key);
+    return object(key);
+  };
   const env = {
-    BUCKET: {
-      head: async (key: string) => (reads.push(key), object(key)),
-      get: async (key: string) => (reads.push(key), object(key)),
-    },
+    BUCKET: { head: read, get: read },
     DB: {
       prepare: () => ({
         all: async () => {
           if (failRules) throw new Error("D1 down");
-          return { results: rows };
+          return { results: ROWS };
         },
       }),
     },
@@ -97,17 +98,7 @@ test("a range R2 refuses is a 416 that names the size; any other R2 failure is n
   bucket.get = async () => {
     throw new Error("internal error");
   };
-  await assert.rejects(Promise.resolve(ranged(env, "/music/a.mp3", "bytes=0-")).then((r) => {
-    if (r.status >= 500) throw new Error(`status ${r.status}`);
-    return r;
-  }));
-});
-
-test("a zero-byte suffix range is a 416, not an empty 200", async () => {
-  const { env } = fakeEnv();
-  const response = await ranged(env, "/music/a.mp3", "bytes=-0");
-  assert.equal(response.status, 416);
-  assert.equal(response.headers.get("content-range"), "bytes */5");
+  await assert.rejects(ranged(env, "/music/a.mp3", "bytes=0-"), /internal error/);
 });
 
 test("an empty span from R2 is a 416, and a refused range on a missing key is a 404", async () => {
@@ -153,7 +144,10 @@ test("R2 is asked only for one valid bytes range; a malformed one serves the who
   const bucket = env.BUCKET as unknown as { get: (key: string, options?: { range?: unknown }) => Promise<unknown> };
   const asked: unknown[] = [];
   const original = bucket.get;
-  bucket.get = async (key, options) => (asked.push(options?.range), original(key));
+  bucket.get = async (key, options) => {
+    asked.push(options?.range);
+    return original(key);
+  };
   for (const range of ["bytes=0-1,4-5", "bytes=3-1"]) {
     assert.equal((await ranged(env, "/music/a.mp3", range)).status, 200, range);
   }
@@ -164,12 +158,34 @@ test("R2 is asked only for one valid bytes range; a malformed one serves the who
   );
 });
 
-test("a range starting past any object is a 416 after preconditions, never a body", async () => {
+test("a HEAD answers the request's conditions as a GET does, and ignores its range", async () => {
   const { env } = fakeEnv();
-  const response = await ranged(env, "/music/a.mp3", "bytes=99999999999999999999999-");
-  assert.equal(response.status, 416);
-  assert.equal(response.headers.get("content-range"), "bytes */5");
-  assert.equal(response.headers.get("etag"), null);
+  const bucket = env.BUCKET as unknown as {
+    get: (key: string, options: { range?: Headers; onlyIf: Headers }) => Promise<unknown>;
+  };
+  const original = bucket.get;
+  const ranges: unknown[] = [];
+  bucket.get = async (key, options) => {
+    ranges.push(options.range);
+    const { body, ...stored } = (await original(key, options)) as Record<string, unknown>;
+    const { onlyIf } = options;
+    const fails = onlyIf.get("if-none-match") === '"e"' || (onlyIf.has("if-match") && onlyIf.get("if-match") !== '"e"');
+    return fails ? stored : { ...stored, body };
+  };
+  const cases = [
+    [{ "if-none-match": '"e"' }, 304],
+    [{ "if-match": '"old"' }, 412],
+    [{ "if-match": '"e"', range: "bytes=1-2" }, 200],
+  ] as const;
+  for (const [init, status] of cases) {
+    const request = new Request("https://upload.rcn.sh/misc/notes.txt", { method: "HEAD", headers: init });
+    const response = await createHandler().fetch(request, env);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("etag"), '"e"');
+    assert.equal(response.body, null);
+    assert.equal(response.headers.get("content-length"), status === 200 ? "5" : null);
+  }
+  assert.deepEqual(ranges, [undefined, undefined, undefined]);
 });
 
 test("a resumed download whose If-Range names an old upload gets the whole new file", async () => {

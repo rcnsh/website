@@ -9,7 +9,6 @@ export function rankCountries(
   top = 10,
 ): { top: RankedCountry[]; rest: RankedCountry[] } {
   const sorted = Object.entries(counts)
-    .filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 
   const busiest = sorted[0]?.[1] ?? 1;

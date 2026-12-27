@@ -8,7 +8,7 @@ let tracks: Track[] = [];
 let artists: Artist[] = [];
 let failed = false;
 try {
-  ({ tracks, artists } = await getTop(initialRange, 12));
+  ({ tracks, artists } = await getTop(initialRange));
 } catch (error) {
   failed = true;
   console.error("[music] top island failed", error);

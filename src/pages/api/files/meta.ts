@@ -5,13 +5,13 @@ import { cachedMediaMeta, cachedThumbs, uploadedSeconds } from "@/lib/media";
 import { bucket } from "@/lib/bucket";
 import { requireOwner } from "@/lib/owner";
 import { NO_THUMBS, type ThumbSet } from "@/lib/thumbs";
-import { REFUSALS } from "../../../../shared/visibility.ts";
+import { type ReadDecision, REFUSALS } from "../../../../shared/visibility.ts";
 
 export const prerender = false;
 
 export const GET: APIRoute = async ({ url, request, cookies, locals }) => {
   const owner = async () => !(await requireOwner({ request, cookies, url, locals }, { refuse: "not-found-json" }));
-  let decision: Awaited<ReturnType<ReturnType<typeof bucket.view>["canRead"]>>;
+  let decision: ReadDecision;
   try {
     decision = await bucket.view(owner).canRead(url.searchParams.get("key"));
   } catch (error) {
@@ -40,7 +40,7 @@ export const GET: APIRoute = async ({ url, request, cookies, locals }) => {
       });
     }
 
-    return json({ ...meta, size: object.size, uploaded: uploadedSeconds(object), thumbs }, { policy: policies.files });
+    return json({ ...meta, uploaded: uploadedSeconds(object), thumbs }, { policy: policies.files });
   } catch (error) {
     console.error("[files] meta failed", key, error);
     return json({ error: "Metadata unavailable" }, { status: 502, policy: uncachedError });

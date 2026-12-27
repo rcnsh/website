@@ -1,13 +1,8 @@
 ---
-import { getRhythm, type Rhythm } from "@/lib/music-stats";
+import { getRhythm, islandData } from "@/lib/music-stats";
 import TimeOfDayPanel from "./TimeOfDayPanel.astro";
 
-let data: Rhythm | null = null;
-try {
-  data = await getRhythm();
-} catch (error) {
-  console.error("[music-stats] time of day island failed", error);
-}
+const data = await islandData("[music-stats] time of day", getRhythm());
 ---
 
 <div data-chart>

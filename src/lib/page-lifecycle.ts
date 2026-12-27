@@ -1,7 +1,4 @@
-import type {
-  TransitionBeforePreparationEvent,
-  TransitionBeforeSwapEvent,
-} from "astro:transitions/client";
+import type { TransitionBeforePreparationEvent } from "astro:transitions/client";
 import { COVER_CLOSE_MS, latticeCover } from "./lattice-wipe.ts";
 import { motionReduced } from "./prefs.ts";
 import { needsFullLoad } from "./server-pages.ts";
@@ -25,11 +22,10 @@ const READER_ATTRIBUTES = ["data-motion"];
 
 export function keepReaderAttributes(): void {
   document.addEventListener("astro:before-swap", (event) => {
-    const incoming = (event as TransitionBeforeSwapEvent).newDocument.documentElement;
+    const incoming = event.newDocument.documentElement;
     for (const name of READER_ATTRIBUTES) {
       const value = document.documentElement.getAttribute(name);
-      if (value === null) incoming.removeAttribute(name);
-      else incoming.setAttribute(name, value);
+      if (value !== null) incoming.setAttribute(name, value);
     }
   });
 }
@@ -41,10 +37,8 @@ export function wipePagesIn(): void {
   if (!cover) return;
   let stuck: ReturnType<typeof setTimeout> | undefined;
   let latest: TransitionBeforePreparationEvent | undefined;
-  document.addEventListener("astro:before-preparation", (event) => {
-    const preparation = event as TransitionBeforePreparationEvent;
-    if (event.defaultPrevented || motionReduced()) return;
-    if (!preparation.formData && needsFullLoad(preparation.to.pathname)) return;
+  document.addEventListener("astro:before-preparation", (preparation) => {
+    if (preparation.defaultPrevented || motionReduced() || !cover.ready()) return;
     latest = preparation;
     const load = preparation.loader;
     preparation.loader = async () => {
@@ -73,8 +67,7 @@ export function reloadAcrossBuilds(): void {
   if (import.meta.env.DEV) return;
   const own = buildOf(document);
   if (own === null) return;
-  document.addEventListener("astro:before-preparation", (event) => {
-    const preparation = event as TransitionBeforePreparationEvent;
+  document.addEventListener("astro:before-preparation", (preparation) => {
     const load = preparation.loader;
     preparation.loader = async () => {
       await load();
@@ -86,7 +79,6 @@ export function reloadAcrossBuilds(): void {
 
 export function loadServerPagesDirectly(): void {
   document.addEventListener("astro:before-preparation", (event) => {
-    const { formData, to } = event as TransitionBeforePreparationEvent;
-    if (!formData && needsFullLoad(to.pathname)) event.preventDefault();
+    if (!event.formData && needsFullLoad(event.to.pathname)) event.preventDefault();
   });
 }

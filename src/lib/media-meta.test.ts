@@ -5,7 +5,6 @@ import {
   ReadBudgetExceeded,
   readMediaMeta,
   type RangeBucket,
-  type ReadStats,
 } from "./media-meta.ts";
 
 function wav(seconds: number, sampleRate = 8000): Uint8Array {
@@ -47,22 +46,17 @@ function fakeBucket(objects: Record<string, Uint8Array>) {
   return { bucket, calls };
 }
 
-function sourceFor(
-  bucket: RangeBucket,
-  key: string,
-  size: number,
-  stats?: ReadStats,
-  budget?: { reads: number; bytes: number },
-) {
-  return bucketSource(bucket, key, size, stats, budget);
-}
+const ONE_FRAME_WEBM =
+  "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAG6EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEiTbuMU6uEHFO7a1OsggGk7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBEAAAAAAAAFlSua9euAQAAAAAAAE7XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAJiWgDgkLCBELqBEJqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn0HNzzWPAi2PFiAAAAAAAAAABZ8iYRaOHRU5DT0RFUkSHi0xhdmMgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMC4wNDAwMDAwMDAAH0O2dajngQCjo4EAAIAQAgCdASoQABAAAEcIhYWIhYSIAgIADA1gAP7/q1CAHFO7a5G7j7OBALeK94EB8YIBd/CBAw==";
+const THREE_FRAME_WEBM =
+  "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHoEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEiTbuMU6uEHFO7a1OsggHS7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBeAAAAAAAAFlSua9euAQAAAAAAAE7XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAJiWgDgkLCBELqBEJqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn0HNzzWPAi2PFiAAAAAAAAAABZ8iYRaOHRU5DT0RFUkSHi0xhdmMgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMC4xMjAwMDAwMDAAH0O2ddbngQCjo4EAAIAQAgCdASoQABAAAEcIhYWIhYSIAgIADA1gAP7/q1CAo5WBACgAsQEABRCsABgAGFgv9AAIAACjlYEAUACxAQAFEKwAGAAYWC/0AAgAABxTu2uRu4+zgQC3iveBAfGCAXfwgQM=";
 
 describe("the R2 range-read adapter", () => {
   test("every read is a bounded range on the one key, never the whole object", async () => {
     const file = wav(30);
     const { bucket, calls } = fakeBucket({ "music/a.wav": file });
 
-    const meta = await readMediaMeta(sourceFor(bucket, "music/a.wav", file.byteLength));
+    const meta = await readMediaMeta(bucketSource(bucket, "music/a.wav", file.byteLength));
 
     assert.equal(meta.supported, true);
     assert.ok(calls.length > 0);
@@ -78,7 +72,7 @@ describe("the R2 range-read adapter", () => {
   test("reads the WAV header into metadata", async () => {
     const file = wav(4);
     const { bucket } = fakeBucket({ k: file });
-    const meta = await readMediaMeta(sourceFor(bucket, "k", file.byteLength));
+    const meta = await readMediaMeta(bucketSource(bucket, "k", file.byteLength));
 
     assert.ok(meta.supported);
     assert.equal(meta.container, "WAVE");
@@ -88,11 +82,23 @@ describe("the R2 range-read adapter", () => {
     assert.equal(meta.tags.coverArt, false);
   });
 
+  test("a video's frame rate is unknown when there is only one frame to measure", async () => {
+    const frameRate = async (base64: string) => {
+      const file = new Uint8Array(Buffer.from(base64, "base64"));
+      const { bucket } = fakeBucket({ k: file });
+      const meta = await readMediaMeta(bucketSource(bucket, "k", file.byteLength));
+      assert.ok(meta.supported && meta.video);
+      return meta.video.frameRate;
+    };
+    assert.equal(await frameRate(ONE_FRAME_WEBM), null);
+    assert.equal(await frameRate(THREE_FRAME_WEBM), 25);
+  });
+
   test("bytes that are not media are a clean unsupported, not an error", async () => {
     const text = new TextEncoder().encode("just some notes, not a container\n".repeat(20));
     const { bucket } = fakeBucket({ "notes.txt": text });
     assert.deepEqual(
-      await readMediaMeta(sourceFor(bucket, "notes.txt", text.byteLength)),
+      await readMediaMeta(bucketSource(bucket, "notes.txt", text.byteLength)),
       { supported: false },
     );
   });
@@ -103,12 +109,12 @@ describe("the R2 range-read adapter", () => {
         throw new Error("R2 is down");
       },
     };
-    await assert.rejects(readMediaMeta(sourceFor(bucket, "k", 1000)), /R2 is down/);
+    await assert.rejects(readMediaMeta(bucketSource(bucket, "k", 1000)), /R2 is down/);
   });
 
   test("an object deleted mid-read rejects", async () => {
     const { bucket } = fakeBucket({});
-    await assert.rejects(readMediaMeta(sourceFor(bucket, "gone.wav", 5000)), /disappeared/);
+    await assert.rejects(readMediaMeta(bucketSource(bucket, "gone.wav", 5000)), /disappeared/);
   });
 
   test("a short read rejects rather than handing Mediabunny truncated bytes", async () => {
@@ -119,19 +125,17 @@ describe("the R2 range-read adapter", () => {
         return { arrayBuffer: async () => slice.buffer };
       },
     };
-    await assert.rejects(readMediaMeta(sourceFor(bucket, "k", file.byteLength)), /bytes for a/);
+    await assert.rejects(readMediaMeta(bucketSource(bucket, "k", file.byteLength)), /bytes for a/);
   });
 
   test("the read budget stops a file that would need scanning", async () => {
     const file = wav(2);
     const { bucket, calls } = fakeBucket({ k: file });
-    const stats: ReadStats = { reads: 0, bytes: 0 };
 
     await assert.rejects(
-      readMediaMeta(sourceFor(bucket, "k", file.byteLength, stats, { reads: 1, bytes: 1 << 20 })),
+      readMediaMeta(bucketSource(bucket, "k", file.byteLength, { reads: 1, bytes: 1 << 20 })),
       ReadBudgetExceeded,
     );
     assert.equal(calls.length, 1, "no read past the budget reached the bucket");
-    assert.ok(stats.reads > 1);
   });
 });

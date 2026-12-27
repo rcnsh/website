@@ -41,7 +41,7 @@ export function openInput(url: string): Input {
   });
 }
 
-export type Timing = { start: number; duration: number };
+type Timing = { start: number; duration: number };
 
 export async function trackTiming(
   track: InputVideoTrack | InputAudioTrack,
@@ -55,9 +55,9 @@ export async function trackTiming(
   return { start, duration: Math.max(0, end - start) };
 }
 
-export const POSTER_MAX: Box = { width: 640, height: 480 };
-export const STRIP_FRAMES = 24;
-export const STRIP_TILE_MAX: Box = { width: 240, height: 240 };
+const POSTER_MAX: Box = { width: 640, height: 480 };
+const STRIP_FRAMES = 24;
+const STRIP_TILE_MAX: Box = { width: 240, height: 240 };
 
 async function displayBox(track: InputVideoTrack): Promise<Box> {
   return {
@@ -69,16 +69,16 @@ async function displayBox(track: InputVideoTrack): Promise<Box> {
 export async function renderPoster(
   track: InputVideoTrack,
   timing: Timing,
-): Promise<HTMLCanvasElement | OffscreenCanvas | null> {
+): Promise<HTMLCanvasElement | null> {
   const box = fitBox(await displayBox(track), POSTER_MAX);
   const sink = new CanvasSink(track, { ...box, fit: "contain" });
   const frame =
     (await sink.getCanvas(posterTimestamp(timing.start, timing.duration))) ??
     (await sink.getCanvas(timing.start));
-  return frame?.canvas ?? null;
+  return frame?.canvas instanceof HTMLCanvasElement ? frame.canvas : null;
 }
 
-export type Strip = {
+type Strip = {
   canvas: HTMLCanvasElement;
   layout: SpriteLayout;
   timestamps: number[];
@@ -145,33 +145,19 @@ export async function coverArt(input: Input): Promise<ImageBitmap | null> {
   }
 }
 
-export async function encodeWebp(
-  canvas: HTMLCanvasElement | OffscreenCanvas,
-  quality = 0.8,
-): Promise<Blob> {
-  const blob =
-    "convertToBlob" in canvas
-      ? await canvas.convertToBlob({ type: "image/webp", quality })
-      : await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+async function encodeWebp(canvas: HTMLCanvasElement): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.8));
   if (blob?.type !== "image/webp") {
     throw new Error("This browser cannot encode WebP");
   }
   return blob;
 }
 
-export function toDataUrl(canvas: HTMLCanvasElement | OffscreenCanvas): string {
-  let source = canvas;
-  if (!("toDataURL" in source)) {
-    const copy = document.createElement("canvas");
-    copy.width = source.width;
-    copy.height = source.height;
-    copy.getContext("2d")?.drawImage(source, 0, 0);
-    source = copy;
-  }
-  return source.toDataURL("image/jpeg", 0.85);
+export function toDataUrl(canvas: HTMLCanvasElement): string {
+  return canvas.toDataURL("image/jpeg", 0.85);
 }
 
-export function stripSidecar(strip: Strip): StripSidecar {
+function stripSidecar(strip: Strip): StripSidecar {
   return {
     version: 1,
     frames: strip.layout.frames,
@@ -182,44 +168,36 @@ export function stripSidecar(strip: Strip): StripSidecar {
   };
 }
 
-export function peaksSidecar(peaks: Float32Array, timing: Timing): PeaksSidecar {
+function peaksSidecar(peaks: Float32Array, timing: Timing): PeaksSidecar {
   return { version: 1, duration: timing.duration, peaks: quantizePeaks(peaks) };
 }
 
 const json = (value: unknown) =>
   new Blob([JSON.stringify(value)], { type: "application/json" });
 
-export type BuiltThumbs =
-  | { ok: true; parts: Partial<Record<ThumbKind, Blob>> }
-  | { ok: false; reason: "unreadable" | "undecodable" };
-
-export async function buildThumbs(url: string): Promise<BuiltThumbs> {
+export async function buildThumbs(url: string): Promise<Partial<Record<ThumbKind, Blob>> | null> {
   const input = openInput(url);
   try {
-    if (!(await input.canRead())) return { ok: false, reason: "unreadable" };
+    if (!(await input.canRead())) return null;
 
     const video = await input.getPrimaryVideoTrack();
     if (video) {
-      if (!(await video.canDecode())) return { ok: false, reason: "undecodable" };
+      if (!(await video.canDecode())) return null;
       const timing = await trackTiming(video, null);
       const poster = await renderPoster(video, timing);
       const strip = await renderStrip(video, timing);
       return {
-        ok: true,
-        parts: {
-          ...(poster ? { "poster.webp": await encodeWebp(poster) } : {}),
-          "strip.webp": await encodeWebp(strip.canvas),
-          "strip.json": json(stripSidecar(strip)),
-        },
+        ...(poster ? { "poster.webp": await encodeWebp(poster) } : {}),
+        "strip.webp": await encodeWebp(strip.canvas),
+        "strip.json": json(stripSidecar(strip)),
       };
     }
 
     const audio = await input.getPrimaryAudioTrack();
-    if (!audio) return { ok: false, reason: "unreadable" };
-    if (!(await audio.canDecode())) return { ok: false, reason: "undecodable" };
+    if (!audio || !(await audio.canDecode())) return null;
     const timing = await trackTiming(audio, null);
     const peaks = await computePeaks(audio, timing);
-    return { ok: true, parts: { "peaks.json": json(peaksSidecar(peaks, timing)) } };
+    return { "peaks.json": json(peaksSidecar(peaks, timing)) };
   } finally {
     input.dispose();
   }

@@ -1,4 +1,4 @@
-export type KeyAction =
+type KeyAction =
   | { type: "move"; by: number }
   | { type: "first" }
   | { type: "last" }
@@ -12,14 +12,14 @@ export type KeyAction =
   | { type: "toggle-play" }
   | { type: "escape" };
 
-export type KeyPress = {
+type KeyPress = {
   key: string;
   metaKey?: boolean;
   ctrlKey?: boolean;
   altKey?: boolean;
 };
 
-export type KeyContext = {
+type KeyContext = {
   view: "list" | "grid";
   columns: number;
 };
@@ -27,7 +27,7 @@ export type KeyContext = {
 export function keyAction(press: KeyPress, context: KeyContext): KeyAction | null {
   if (press.metaKey || press.ctrlKey || press.altKey) return null;
   const grid = context.view === "grid";
-  const row = grid ? Math.max(1, context.columns) : 1;
+  const row = grid ? context.columns : 1;
 
   switch (press.key) {
     case "j":

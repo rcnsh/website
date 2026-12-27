@@ -5,9 +5,9 @@ import {
   decideRead,
   DEFAULT_VISIBILITY,
   inheritedFrom,
+  parentFolder,
   parseRules,
   prefixOf,
-  REFUSALS,
   RULES_FRESH_MS,
   rulesLoader,
   rulesVersion,
@@ -28,6 +28,12 @@ test("prefixOf keeps the trailing slash and gives the root as empty", () => {
   assert.equal(prefixOf("a/b/"), "a/b/");
 });
 
+test("parentFolder walks up one folder and stops at the root", () => {
+  assert.equal(parentFolder("a/b/"), "a/");
+  assert.equal(parentFolder("a/"), "");
+  assert.equal(parentFolder(""), "");
+});
+
 test("a key takes its nearest folder's setting", () => {
   assert.equal(visibilityOf(rules, "audio/song.mp3"), "listed");
   assert.equal(visibilityOf(rules, "audio/drafts/demo.wav"), "private");
@@ -42,13 +48,10 @@ test("a folder prefix is judged by its own setting first", () => {
   assert.equal(visibilityOf(rules, ""), "unlisted");
 });
 
-test("no rules at all falls back to the default", () => {
-  assert.equal(visibilityOf({}, "anything/at/all.txt"), DEFAULT_VISIBILITY);
-});
-
-test("a folder named after an Object member is not mistaken for a rule", () => {
-  assert.equal(visibilityOf({}, "constructor/x"), DEFAULT_VISIBILITY);
-  assert.equal(visibilityOf({}, "__proto__/x"), DEFAULT_VISIBILITY);
+test("a member the rules object inherits is not mistaken for a rule", () => {
+  const inherited: VisibilityRules = Object.create({ "audio/": "listed" });
+  assert.equal(visibilityOf(inherited, "audio/song.mp3"), DEFAULT_VISIBILITY);
+  assert.equal(inheritedFrom(inherited, "audio/"), "");
 });
 
 test("inheritedFrom names the folder a setting comes from", () => {
@@ -187,11 +190,4 @@ test("rulesVersion ignores insertion order and changes with the rules", () => {
   assert.equal(a, b);
   assert.notEqual(a, rulesVersion({ "a/": "listed", "b/": "unlisted" }));
   assert.notEqual(a, rulesVersion({ "a/": "listed" }));
-});
-
-test("every read refusal has one status, unreadable rules a 503", () => {
-  assert.deepEqual(
-    Object.fromEntries(Object.entries(REFUSALS).map(([refusal, { status }]) => [refusal, status])),
-    { "bad-request": 400, "not-found": 404, unavailable: 503 },
-  );
 });

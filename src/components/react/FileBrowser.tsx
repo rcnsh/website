@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -19,7 +18,6 @@ import {
   listingEntries,
   matchRange,
   nextSort,
-  parentOf,
   parseHash,
   SEARCH_MIN,
   type SortKey,
@@ -32,6 +30,7 @@ import { publicUrl } from "@/lib/thumbs";
 import { fileKind, formatBytes } from "@/lib/utils";
 import {
   inheritedFrom,
+  parentFolder,
   type Visibility,
   type VisibilityRules,
   visibilityOf,
@@ -76,8 +75,7 @@ const plural = (n: number, word: string) => `${count(n)} ${word}${n === 1 ? "" :
 
 export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
   const [files, source] = useFilesSource({ tree, initial, bucketUrl });
-  const { stats, rules, baseFor } = files;
-  const tagFor = useCallback((entry: Entry) => files.tagFor(entry.key), [files]);
+  const { stats, rules, baseFor, tagFor } = files;
 
   const [cwd, setCwd] = useState("");
   const [picked, setPicked] = useState<Record<string, string>>({});
@@ -94,12 +92,12 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
 
   const [copied, setCopied] = useState<string | null>(null);
 
-  const root = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const curCol = useRef<HTMLDivElement>(null);
   const parentCol = useRef<HTMLDivElement>(null);
   const playback = useRef<(() => void) | null>(null);
+  const moved = useRef(false);
 
   useEffect(
     () => () => {
@@ -112,7 +110,7 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the folder and the viewer
   useEffect(() => {
     void source.load(cwd);
-    if (cwd) void source.load(parentOf(cwd));
+    if (cwd) void source.load(parentFolder(cwd));
   }, [cwd, files.owner]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: searched again once the owner's view arrives
@@ -140,7 +138,6 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
       (entries) => {
         if (controller.signal.aborted) return;
         setResults(entries);
-        setSearchFailed(false);
         setSearching(false);
       },
       () => {
@@ -153,7 +150,7 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
     return () => controller.abort();
   }, [query, files.owner]);
 
-  const searchActive = results !== null || searching || searchFailed;
+  const searchActive = results !== null || searching;
 
   const listing = files.listing(cwd);
   const items = useMemo(() => {
@@ -163,119 +160,105 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
   }, [results, listing, cwd, stats, sort, reverse]);
 
   const pickedKey = results ? resultPick : picked[cwd];
-  const found = pickedKey ? items.findIndex((e) => e.key === pickedKey) : -1;
-  const index = clampIndex(found < 0 ? 0 : found, items.length);
+  const index = clampIndex(items.findIndex((e) => e.key === pickedKey), items.length);
   const selected = index >= 0 ? items[index] : null;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: deliberately keyed on the list's identity
   useEffect(() => setLimit(WINDOW), [cwd, results]);
   const shown = items.slice(0, Math.max(limit, index + 60));
 
-  const select = useCallback(
-    (i: number) => {
-      const target = items[clampIndex(i, items.length)];
-      if (!target) return;
-      if (results) setResultPick(target.key);
-      else setPicked((prev) => ({ ...prev, [cwd]: target.key }));
-    },
-    [items, results, cwd],
-  );
+  const select = (i: number) => {
+    const target = items[clampIndex(i, items.length)];
+    if (!target) return;
+    if (results) {
+      setResultPick(target.key);
+    } else {
+      moved.current = true;
+      setPicked((prev) => ({ ...prev, [cwd]: target.key }));
+    }
+  };
 
-  const clearSearch = useCallback(() => {
+  const clearSearch = () => {
     setQuery("");
     setResults(null);
     setSearching(false);
     setSearchFailed(false);
-  }, []);
+  };
 
-  const go = useCallback(
-    (prefix: string, focusKey?: string) => {
-      clearSearch();
-      const passed = childOnPath(cwd, prefix);
-      const keep = focusKey ?? passed;
-      if (keep) setPicked((prev) => ({ ...prev, [prefix]: keep }));
-      setCwd(prefix);
-    },
-    [cwd, clearSearch],
-  );
+  const go = (prefix: string, focusKey?: string) => {
+    moved.current = true;
+    clearSearch();
+    const keep = focusKey ?? childOnPath(cwd, prefix);
+    if (keep) setPicked((prev) => ({ ...prev, [prefix]: keep }));
+    setCwd(prefix);
+  };
 
-  const open = useCallback(() => {
+  const open = () => {
     if (!selected) return;
     if (selected.dir) go(selected.key);
     else if (results) go(selected.folder, selected.key);
     else playback.current?.();
-  }, [selected, results, go]);
+  };
 
-  const up = useCallback(() => {
+  const up = () => {
     if (searchActive) clearSearch();
-    else if (cwd) go(parentOf(cwd));
-  }, [searchActive, cwd, go, clearSearch]);
+    else if (cwd) go(parentFolder(cwd));
+  };
 
   const focusList = () => list.current?.focus({ preventScroll: true });
 
-  const linkFor = useCallback(
-    (entry: Entry) =>
-      entry.dir
-        ? `${window.location.origin}${window.location.pathname}${hashFor(entry.key)}`
-        : new URL(publicUrl(baseFor(entry.key), entry.key), window.location.href).href,
-    [baseFor],
-  );
+  const linkFor = (entry: Entry) =>
+    entry.dir
+      ? `${window.location.origin}${window.location.pathname}${hashFor(entry.key)}`
+      : new URL(publicUrl(baseFor(entry.key), entry.key), window.location.href).href;
 
   const [visError, setVisError] = useState<string | null>(null);
-  const changeVisibility = useCallback(
-    async (prefix: string, visibility: Visibility | null) => {
-      setVisError(null);
-      try {
-        await source.setVisibility(prefix, visibility);
-      } catch {
-        setVisError(prefix);
-      }
-    },
-    [source],
-  );
+  const changeVisibility = async (prefix: string, visibility: Visibility | null) => {
+    setVisError(null);
+    try {
+      await source.setVisibility(prefix, visibility);
+    } catch {
+      setVisError(prefix);
+    }
+  };
 
   const copyTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
-  const copyLink = useCallback(
-    async (entry: Entry | null = selected) => {
-      if (!entry) return;
-      try {
-        await navigator.clipboard.writeText(linkFor(entry));
-        setCopied(entry.key);
-        window.clearTimeout(copyTimer.current);
-        copyTimer.current = window.setTimeout(() => setCopied(null), 1500);
-      } catch {
-      }
-    },
-    [selected, linkFor],
-  );
+  const copyLink = async () => {
+    if (!selected) return;
+    try {
+      await navigator.clipboard.writeText(linkFor(selected));
+      setCopied(selected.key);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(null), 1500);
+    } catch {
+    }
+  };
 
-  const applyHash = useCallback(() => {
+  const applyHash = () => {
     const { prefix, file } = parseHash(window.location.hash);
     const target = files.locate(prefix, file);
     if (!target) return;
     setCwd(target.prefix);
     if (target.file) setPicked((prev) => ({ ...prev, [target.prefix]: target.file as string }));
-  }, [files]);
+  };
 
   const applyHashRef = useRef(applyHash);
   applyHashRef.current = applyHash;
 
   const hashApplied = useRef(false);
-  const shownHash = useRef<(hash: string) => void>(() => {});
+  const appliedHash = useRef("");
   // biome-ignore lint/correctness/useExhaustiveDependencies: mount only
   useLayoutEffect(() => {
     applyHash();
     const page = window.location.pathname;
-    let applied = window.location.hash;
+    appliedHash.current = window.location.hash;
     const onHash = () => {
-      if (window.location.pathname !== page || window.location.hash === applied) return;
-      applied = window.location.hash;
+      if (window.location.pathname !== page || window.location.hash === appliedHash.current) return;
+      appliedHash.current = window.location.hash;
+      moved.current = false;
       clearSearch();
       applyHashRef.current();
-    };
-    shownHash.current = (hash) => {
-      applied = hash;
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("popstate", onHash);
@@ -285,21 +268,34 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
     };
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a slashless folder link resolves once its parent is listed
+  useEffect(() => {
+    const file = picked[cwd];
+    if (!listing || !file || listing.files.some(([name]) => cwd + name === file)) return;
+    const target = files.locate(cwd, file);
+    if (!target || target.file) return;
+    setPicked((prev) => ({ ...prev, [cwd]: target.prefix }));
+    setCwd(target.prefix);
+  }, [listing]);
+
+  const linkPath = results ? null : selected && !selected.dir ? selected.key : cwd;
+  const writeHash = () => {
+    if (!hashApplied.current || linkPath === null) return;
+    const hash = hashFor(linkPath);
+    if (hash === window.location.hash) return;
+    history.replaceState(history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
+    appliedHash.current = hash;
+  };
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the check settles
   useLayoutEffect(() => {
     if (!files.accessChecked) return;
-    if (files.owner) applyHashRef.current();
     hashApplied.current = true;
+    if (moved.current) writeHash();
+    else if (files.owner) applyHash();
   }, [files.accessChecked]);
 
-  const linkPath = results ? null : selected && !selected.dir ? selected.key : cwd;
-  useEffect(() => {
-    if (!hashApplied.current || linkPath === null) return;
-    const hash = hashFor(linkPath);
-    if (hash === window.location.hash || (!hash && !window.location.hash)) return;
-    history.replaceState(history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
-    shownHash.current(hash);
-  }, [linkPath]);
+  useEffect(writeHash, [linkPath]);
 
   const scrollIn = (column: HTMLElement | null, element: HTMLElement | null | undefined) => {
     if (!column || !element) return;
@@ -424,24 +420,32 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
   const folderBytes =
     stats?.[cwd]?.bytes ?? listing?.files.reduce((sum, [, size]) => sum + size, 0) ?? 0;
 
-  const summary = results
-    ? totalObjects !== null
-      ? `${count(results.length)} of ${count(totalObjects)} objects match`
-      : results.length >= 100
-        ? "first 100 matches"
-        : `${count(results.length)} ${results.length === 1 ? "match" : "matches"}`
-    : listing
-      ? [folderCount ? plural(folderCount, "folder") : null, plural(fileCount, "file"), formatBytes(folderBytes)]
-          .filter(Boolean)
-          .join(" · ")
-      : "";
+  const awaitingResults = searching && !results?.length;
+  const summary = awaitingResults || searchFailed
+    ? ""
+    : results
+      ? totalObjects !== null
+        ? `${count(results.length)} of ${count(totalObjects)} objects match`
+        : results.length >= 100
+          ? "first 100 matches"
+          : `${count(results.length)} ${results.length === 1 ? "match" : "matches"}`
+      : listing
+        ? [folderCount ? plural(folderCount, "folder") : null, plural(fileCount, "file"), formatBytes(folderBytes)]
+            .filter(Boolean)
+            .join(" · ")
+        : "";
+
+  const retryButton = (prefix: string) => (
+    <button type="button" className="fb-textbtn" onClick={() => void source.load(prefix, { retry: true })}>
+      Couldn't load this folder — retry
+    </button>
+  );
 
   const footPath = selected ? selected.key : cwd;
-  const footSegments = footPath.split("/").filter(Boolean);
+  const footFolder = selected ? selected.folder : parentFolder(cwd);
 
   return (
     <section
-      ref={root}
       className="fb tile animate-rise col-span-12 [animation-delay:.06s]"
       aria-label="File browser"
       data-owner-view={rules ? "owner" : "visitor"}
@@ -558,6 +562,8 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
             searching={searchActive}
             host={host}
             listing={files.listing}
+            failed={files.failed}
+            retryButton={retryButton}
             stats={stats}
             sort={sort}
             reverse={reverse}
@@ -579,12 +585,12 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
         <div ref={curCol} className="fb-col fb-cur">
           <div className="fb-col-h">
             <b>{searchActive ? "results" : cwd ? `${baseName(cwd)}/` : `${host}/`}</b>
-            <span>{items.length ? `${index + 1} / ${count(items.length)}` : searching ? "" : "empty"}</span>
+            <span>{items.length ? `${index + 1} / ${count(items.length)}` : searching || searchFailed ? "" : "empty"}</span>
           </div>
 
           {searchFailed ? (
             <p className="fb-empty">Couldn't search just now — try again.</p>
-          ) : searching && !results ? (
+          ) : awaitingResults ? (
             <SkeletonRows />
           ) : !results && files.rootError && cwd === "" ? (
             <p className="fb-empty">
@@ -598,9 +604,7 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
           ) : !results && !listing ? (
             files.failed(cwd) ? (
               <p className="fb-empty">
-                <button type="button" className="fb-textbtn" onClick={() => void source.load(cwd, { retry: true })}>
-                  Couldn't load this folder — retry
-                </button>
+                {retryButton(cwd)}
               </p>
             ) : (
               <SkeletonRows />
@@ -636,7 +640,7 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
                       <div className="meta">
                         <b title={entry.key}>
                           {entry.dir ? `${entry.name}/` : <Highlight text={entry.name} query={needle} />}
-                          <Tag visibility={tagFor(entry)} />
+                          <Tag visibility={tagFor(entry.key)} />
                         </b>
                         <span>
                           {entry.dir
@@ -655,7 +659,7 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
                       selected={i === index}
                       query={needle}
                       showFolder={results !== null}
-                      tag={tagFor(entry)}
+                      tag={tagFor(entry.key)}
                       onClick={() => onPick(i)}
                       onDoubleClick={open}
                     />
@@ -704,7 +708,7 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
                   className={copied === selected.key ? "fb-icon-btn ok" : "fb-icon-btn"}
                   aria-label={copied === selected.key ? "Link copied" : "Copy link"}
                   title="Copy link (y)"
-                  onClick={() => void copyLink(selected)}
+                  onClick={() => void copyLink()}
                 >
                   {copied === selected.key ? (
                     <CheckIcon size={14} />
@@ -747,13 +751,8 @@ export default function FileBrowser({ tree, initial, bucketUrl }: Props) {
         <span className="sp">
           <span>
             {host}/
-            {footSegments.slice(0, -1).map((s) => `${s}/`).join("")}
-            {footSegments.length > 0 && (
-              <b>
-                {footSegments[footSegments.length - 1]}
-                {footPath.endsWith("/") ? "/" : ""}
-              </b>
-            )}
+            {footFolder}
+            {footPath && <b>{footPath.slice(footFolder.length)}</b>}
           </span>
           {items.length > 0 && (
             <span className="pos">
@@ -892,6 +891,8 @@ function ParentColumn({
   searching,
   host,
   listing,
+  failed,
+  retryButton,
   stats,
   sort,
   reverse,
@@ -903,11 +904,13 @@ function ParentColumn({
   searching: boolean;
   host: string;
   listing: (prefix: string) => R2Listing | undefined;
+  failed: (prefix: string) => boolean;
+  retryButton: (prefix: string) => ReactNode;
   stats: Record<string, FolderStat> | null;
   sort: SortKey;
   reverse: boolean;
   onGo: (prefix: string, focusKey?: string) => void;
-  tagFor: (entry: Entry) => Visibility | null;
+  tagFor: (key: string) => Visibility | null;
   rootControl: ReactNode;
 }) {
   if (searching) {
@@ -938,7 +941,7 @@ function ParentColumn({
     );
   }
 
-  const parent = parentOf(cwd);
+  const parent = parentFolder(cwd);
   const shown = listing(parent);
   const entries = shown ? sortEntries(listingEntries(parent, shown, stats), sort, reverse) : [];
   return (
@@ -953,11 +956,13 @@ function ParentColumn({
               key={entry.key}
               entry={entry}
               on={entry.key === cwd}
-              tag={tagFor(entry)}
+              tag={tagFor(entry.key)}
               onClick={() => (entry.dir ? onGo(entry.key) : onGo(parent, entry.key))}
             />
           ))}
         </ul>
+      ) : failed(parent) ? (
+        <p className="fb-empty">{retryButton(parent)}</p>
       ) : (
         <SkeletonRows />
       )}
@@ -985,7 +990,7 @@ function FolderPreview({
   reverse: boolean;
   bucketUrl: string;
   onGo: (prefix: string, focusKey?: string) => void;
-  tagFor: (entry: Entry) => Visibility | null;
+  tagFor: (key: string) => Visibility | null;
   control: ReactNode;
 }) {
   const children = listing ? sortEntries(listingEntries(entry.key, listing, stats), sort, reverse) : null;
@@ -1010,7 +1015,7 @@ function FolderPreview({
         <>
           <ul className="fb-rows">
             {children.slice(0, FOLDER_PEEK).map((child) => (
-              <Row key={child.key} entry={child} tag={tagFor(child)} onClick={() => onGo(entry.key, child.key)} />
+              <Row key={child.key} entry={child} tag={tagFor(child.key)} onClick={() => onGo(entry.key, child.key)} />
             ))}
           </ul>
           {children.length > FOLDER_PEEK && <p className="more-k">and {count(children.length - FOLDER_PEEK)} more</p>}
@@ -1018,7 +1023,7 @@ function FolderPreview({
       )}
       {rows.length > 0 && <DetailList rows={rows} />}
       {control}
-      {bucketUrl && hasMedia && <Backfill folder={entry.key} base={bucketUrl} />}
+      {bucketUrl && hasMedia && <Backfill key={entry.key} folder={entry.key} base={bucketUrl} />}
     </>
   );
 }
@@ -1060,8 +1065,8 @@ function FilePreview({
   );
 }
 
-function Tag({ visibility }: { visibility: Visibility | null | undefined }) {
-  if (!visibility || visibility === "listed") return null;
+function Tag({ visibility }: { visibility: Visibility | null }) {
+  if (!visibility) return null;
   return <span className={`fb-tag ${visibility}`}>{visibility}</span>;
 }
 

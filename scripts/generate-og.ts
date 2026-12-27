@@ -1,38 +1,23 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse as parseYaml } from "yaml";
-import { renderOgImage } from "../src/lib/og.ts";
-import { readingTime } from "../src/lib/utils.ts";
+import { type OgCard, renderOgImage } from "../src/lib/og.ts";
+import { postCard } from "./lib/post-card.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const POSTS_DIR = path.join(ROOT, "src/content/blog");
 const SITE_JSON = path.join(ROOT, "src/content/site.json");
-const OUT_DIR = path.join(ROOT, "public/og/blog");
-const PAGES_OUT_DIR = path.join(ROOT, "public/og/pages");
+const OUT_DIR = path.join(ROOT, "public/og");
 
 const LAYOUT_SOURCES = [
   path.join(ROOT, "src/lib/og.ts"),
   path.join(ROOT, "src/lib/palette.ts"),
   path.join(ROOT, "src/styles/global.css"),
+  path.join(ROOT, "scripts/lib/post-card.ts"),
   fileURLToPath(import.meta.url),
 ];
 
-const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
-
-const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-type Post = {
-  id: string;
-  file: string;
-  title: string;
-  description: string;
-  pubDate: Date;
-};
+type Card = OgCard & { id: string; changedAt: number };
 
 async function mtime(file: string): Promise<number> {
   try {
@@ -42,169 +27,71 @@ async function mtime(file: string): Promise<number> {
   }
 }
 
-async function findPosts(dir: string, prefix = ""): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-  const files: string[] = [];
-
-  for (const entry of entries) {
-    const id = prefix ? `${prefix}/${entry.name}` : entry.name;
-
-    if (entry.isDirectory()) {
-      files.push(...(await findPosts(path.join(dir, entry.name), id)));
-    } else if (entry.name.endsWith(".md")) {
-      files.push(id.slice(0, -".md".length));
-    }
-  }
-
-  return files;
+async function idsIn(dir: string, extension: string): Promise<string[]> {
+  const files = await readdir(dir, { recursive: true }).catch(() => []);
+  return files
+    .filter((file) => file.endsWith(extension))
+    .map((file) => file.slice(0, -extension.length));
 }
 
-async function readPost(id: string): Promise<Post | null> {
+async function readPost(id: string): Promise<Card | null> {
   const file = path.join(POSTS_DIR, `${id}.md`);
   const source = await readFile(file, "utf8");
 
-  const match = source.match(FRONTMATTER);
-  if (!match) {
-    console.warn(`[og] ${id}.md has no frontmatter — skipped`);
+  try {
+    const card = postCard(source);
+    return card && { ...card, id, changedAt: await mtime(file) };
+  } catch (error) {
+    console.warn(`[og] ${id}.md skipped: ${(error as Error).message}`);
     return null;
-  }
-
-  const data = parseYaml(match[1]!) as Record<string, unknown>;
-
-  if (data.draft === true) return null;
-
-  const { title, description, pubDate } = data;
-  if (typeof title !== "string" || typeof description !== "string") {
-    console.warn(`[og] ${id}.md is missing title or description — skipped`);
-    return null;
-  }
-
-  return {
-    id,
-    file,
-    title,
-    description,
-    pubDate: pubDate instanceof Date ? pubDate : new Date(String(pubDate)),
-  };
-}
-
-async function prune(dir: string, keep: Set<string>, prefix = "") {
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-
-  for (const entry of entries) {
-    const id = prefix ? `${prefix}/${entry.name}` : entry.name;
-    const full = path.join(dir, entry.name);
-
-    if (entry.isDirectory()) {
-      await prune(full, keep, id);
-    } else if (
-      entry.name.endsWith(".png") &&
-      !keep.has(id.slice(0, -".png".length))
-    ) {
-      await rm(full);
-      console.log(`[og] removed stale ${id}`);
-    }
   }
 }
 
-type Page = { key: string; href: string; title: string; description: string };
-
-async function readPages(): Promise<Page[]> {
+async function readPages(): Promise<Card[]> {
   const site = JSON.parse(await readFile(SITE_JSON, "utf8")) as {
     nav: { href: string }[];
     pages: Record<string, { title: string; description: string }>;
   };
+  const changedAt = await mtime(SITE_JSON);
 
   return site.nav
     .filter((entry) => entry.href !== "/")
-    .flatMap((entry) => {
-      const key = entry.href.replace(/^\//, "");
-      const page = site.pages[key];
+    .flatMap(({ href }) => {
+      const id = href.replace(/^\//, "");
+      const page = site.pages[id];
       if (!page) return [];
 
-      return [
-        {
-          key,
-          href: entry.href,
-          title: page.title,
-          description: page.description,
-        },
-      ];
+      const { title, description } = page;
+      return [{ id, changedAt, title, description, meta: [`rcn.sh${href}`] }];
     });
 }
 
-async function drawPages(layoutChangedAt: number): Promise<void> {
-  const pages = await readPages();
-  const configChangedAt = Math.max(layoutChangedAt, await mtime(SITE_JSON));
-
+async function draw(folder: string, cards: Card[], layoutChangedAt: number): Promise<void> {
+  const dir = path.join(OUT_DIR, folder);
   let drawn = 0;
 
-  for (const page of pages) {
-    const out = path.join(PAGES_OUT_DIR, `${page.key}.png`);
-    if ((await mtime(out)) > configChangedAt) continue;
-
-    const png = await renderOgImage({
-      title: page.title,
-      description: page.description,
-      meta: [`rcn.sh${page.href}`],
-    });
+  for (const { id, changedAt, ...card } of cards) {
+    const out = path.join(dir, `${id}.png`);
+    if ((await mtime(out)) > Math.max(changedAt, layoutChangedAt)) continue;
 
     await mkdir(path.dirname(out), { recursive: true });
-    await writeFile(out, Buffer.from(png));
+    await writeFile(out, await renderOgImage(card));
     drawn += 1;
-    console.log(`[og] drew pages/${page.key}.png`);
+    console.log(`[og] drew ${folder}/${id}.png`);
   }
 
-  await prune(PAGES_OUT_DIR, new Set(pages.map((page) => page.key)));
-  console.log(`[og] ${drawn} page cards drawn, ${pages.length - drawn} current`);
+  const current = new Set(cards.map((card) => card.id));
+  for (const id of await idsIn(dir, ".png")) {
+    if (current.has(id)) continue;
+    await rm(path.join(dir, `${id}.png`));
+    console.log(`[og] removed stale ${folder}/${id}.png`);
+  }
+
+  console.log(`[og] ${folder}: ${drawn} drawn, ${cards.length - drawn} already current`);
 }
 
-async function main() {
-  const layoutChangedAt = Math.max(
-    ...(await Promise.all(LAYOUT_SOURCES.map(mtime))),
-  );
+const layoutChangedAt = Math.max(...(await Promise.all(LAYOUT_SOURCES.map(mtime))));
+const posts = await Promise.all((await idsIn(POSTS_DIR, ".md")).map(readPost));
 
-  await drawPages(layoutChangedAt);
-
-  const ids = await findPosts(POSTS_DIR);
-  const posts = (await Promise.all(ids.map(readPost))).filter(
-    (post): post is Post => post !== null,
-  );
-
-  if (posts.length === 0) {
-    console.log("[og] no published posts — no post cards to draw");
-    await prune(OUT_DIR, new Set());
-    return;
-  }
-
-  let drawn = 0;
-
-  for (const post of posts) {
-    const out = path.join(OUT_DIR, `${post.id}.png`);
-    const [sourceAt, outAt] = await Promise.all([mtime(post.file), mtime(out)]);
-
-    if (outAt > sourceAt && outAt > layoutChangedAt) continue;
-
-    const png = await renderOgImage({
-      title: post.title,
-      description: post.description,
-      meta: [
-        DATE_FORMAT.format(post.pubDate),
-        `${readingTime(await readFile(post.file, "utf8"))} min read`,
-      ],
-    });
-
-    await mkdir(path.dirname(out), { recursive: true });
-    await writeFile(out, Buffer.from(png));
-    drawn += 1;
-    console.log(`[og] drew ${post.id}.png`);
-  }
-
-  await prune(OUT_DIR, new Set(posts.map((post) => post.id)));
-
-  console.log(
-    `[og] ${drawn} drawn, ${posts.length - drawn} already current (${posts.length} posts)`,
-  );
-}
-
-await main();
+await draw("pages", await readPages(), layoutChangedAt);
+await draw("blog", posts.filter((post) => post !== null), layoutChangedAt);

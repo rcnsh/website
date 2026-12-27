@@ -15,10 +15,13 @@ import {
   percent,
   quarterLabel,
   newYears,
+  nightShare,
   skeletonMatches,
   statsYears,
-  shareBetween,
   spotifyUrl,
+  streakDays,
+  streakLabel,
+  streakShares,
 } from "./music-stats-view.ts";
 
 describe("music stats formatting", () => {
@@ -41,28 +44,25 @@ describe("music stats formatting", () => {
 });
 
 describe("album art renditions", () => {
-  test("swaps the 640px prefix for the size drawn", () => {
+  test("swaps the 640px prefix for the 64px one", () => {
     const url = "https://i.scdn.co/image/ab67616d0000b273abcdef";
-    assert.equal(cover(url, 64), "https://i.scdn.co/image/ab67616d00004851abcdef");
-    assert.equal(cover(url, 300), "https://i.scdn.co/image/ab67616d00001e02abcdef");
+    assert.equal(cover(url), "https://i.scdn.co/image/ab67616d00004851abcdef");
   });
 
   test("leaves an unrecognised URL alone", () => {
-    assert.equal(cover("https://example.com/a.jpg", 64), "https://example.com/a.jpg");
-    assert.equal(cover(null, 64), null);
+    assert.equal(cover("https://example.com/a.jpg"), "https://example.com/a.jpg");
+    assert.equal(cover(null), null);
   });
 });
 
 describe("chart geometry", () => {
   test("a line runs edge to edge with the baseline at the bottom", () => {
     assert.equal(linePath([0, 1, 0.5], 100, 50, 1), "M0.0 50.0 L50.0 0.0 L100.0 25.0");
-    assert.equal(linePath([], 100, 50, 1), "");
   });
 
-  test("heat is square-root scaled and clamped", () => {
+  test("heat is square-root scaled", () => {
     assert.equal(heatLevel(0, 1), 0);
     assert.equal(heatLevel(0.25, 1), 0.5);
-    assert.equal(heatLevel(2, 1), 1);
     assert.equal(heatLevel(1, 0), 0);
   });
 
@@ -71,10 +71,30 @@ describe("chart geometry", () => {
     assert.equal(niceShareMax(0.01), 0.05);
   });
 
-  test("profile helpers find the peak and wrap midnight", () => {
+  test("profile helpers find the peak and the share before 6am", () => {
     const shares = Array.from({ length: 24 }, (_, h) => (h === 16 ? 0.2 : h < 2 ? 0.1 : 0));
     assert.equal(peakHour(shares), 16);
-    assert.ok(Math.abs(shareBetween(shares, 22, 6) - 0.2) < 1e-9);
+    assert.ok(Math.abs(nightShare(shares) - 0.2) < 1e-9);
+  });
+});
+
+describe("streaks", () => {
+  const finished = (days: number) => ({ days, weeks: Math.floor(days / 7) });
+  const running = (weeks: number) => ({ days: null, weeks });
+
+  test("a running streak counts whole weeks, and under one says so", () => {
+    assert.equal(streakLabel(finished(1)), "1 day");
+    assert.equal(streakLabel(finished(18)), "18 days");
+    assert.equal(streakLabel(running(1)), "1 week+");
+    assert.equal(streakLabel(running(0)), "under a week");
+    assert.equal(streakDays(finished(18)), 18);
+    assert.equal(streakDays(running(2)), 14);
+  });
+
+  test("no bar outgrows its track when the longest run is still running", () => {
+    assert.deepEqual(streakShares([running(2), finished(18), finished(9)]), [14 / 18, 1, 0.5]);
+    assert.deepEqual(streakShares([running(0), finished(4)]), [0, 1]);
+    assert.deepEqual(streakShares([running(0)]), [0]);
   });
 });
 
@@ -101,7 +121,6 @@ describe("year switch", () => {
     assert.equal(skeletonMatches(past, "2025", "2026"), true);
     assert.equal(skeletonMatches(["all"], "2027", "2026"), false);
   });
-
 });
 
 describe("song and artist links", () => {

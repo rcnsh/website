@@ -1,9 +1,4 @@
 .post-body {
-  --ec-codeBg: var(--color-base);
-  --ec-frm-edBg: var(--color-base);
-  --ec-frm-trmBg: var(--color-base);
-  --ec-frm-edTabBarBg: color-mix(in oklab, var(--color-base) 60%, black);
-  --ec-frm-trmTtbBg: color-mix(in oklab, var(--color-base) 60%, black);
   --ec-tm-markBg: color-mix(in oklab, var(--color-brand) 12%, transparent);
   --ec-tm-markBrdCol: var(--color-brand);
 }
@@ -17,8 +12,7 @@
   padding: 0.875rem 1rem;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
-  background: var(--ec-codeBg);
-  font-family: var(--font-mono);
+  background: var(--color-base);
   font-size: 0.8125rem;
   line-height: 1.7;
   color: var(--color-ink);

@@ -23,16 +23,12 @@ worker-configuration.d.ts
 
 # logs
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
 
 # macOS
 .DS_Store
 
 # editors
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 .idea/
 .impeccable/
 .cloudflare/

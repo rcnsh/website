@@ -1,19 +1,18 @@
-export type EdgeFade = { left: number; right: number };
+type EdgeFade = { left: number; right: number };
+
+const FADE = 32;
 
 export function edgeFade(
   scrollLeft: number,
   scrollWidth: number,
   clientWidth: number,
-  size = 32,
 ): EdgeFade {
   const overflow = scrollWidth - clientWidth;
 
-  if (overflow <= 0) return { left: 0, right: 0 };
-
-  const clamped = Math.max(0, Math.min(scrollLeft, overflow));
+  if (overflow <= 1) return { left: 0, right: 0 };
 
   return {
-    left: clamped > 1 ? size : 0,
-    right: clamped < overflow - 1 ? size : 0,
+    left: scrollLeft > 1 ? FADE : 0,
+    right: scrollLeft < overflow - 1 ? FADE : 0,
   };
 }

@@ -1,11 +1,11 @@
 import {
   contentRange,
   corsHeaders,
+  describe,
   keyFromPath,
   PREFLIGHT_HEADERS,
   parseOrigins,
   readObject,
-  type Stored,
 } from "../../../shared/bucket-http.ts";
 import { uncachedError } from "../../../shared/cache-policy.ts";
 import { decideRead, REFUSALS, type RuleRow, rulesLoader } from "../../../shared/visibility.ts";
@@ -18,16 +18,11 @@ export interface Env {
 
 function text(body: string, status: number, headers: Headers): Response {
   headers.set("content-type", "text/plain; charset=utf-8");
-  if (status >= 400) headers.set("cache-control", uncachedError);
+  headers.set("cache-control", uncachedError);
   return new Response(body, { status, headers });
 }
 
-function describe(object: Stored, headers: Headers): void {
-  object.writeHttpMetadata(headers);
-  headers.set("etag", object.httpEtag);
-  headers.set("last-modified", object.uploaded.toUTCString());
-  headers.set("accept-ranges", "bytes");
-}
+const CONDITIONS = ["if-match", "if-none-match", "if-modified-since", "if-unmodified-since"];
 
 export function createHandler() {
   let rules: ReturnType<typeof rulesLoader> | null = null;
@@ -47,22 +42,21 @@ export function createHandler() {
         return text("Method not allowed", 405, headers);
       }
 
-      const key = keyFromPath(new URL(request.url).pathname);
-      if (!key) return text(REFUSALS["bad-request"].message, REFUSALS["bad-request"].status, headers);
-
       rules ??= rulesLoader(async () => {
         const { results } = await env.DB.prepare("SELECT prefix, visibility FROM file_visibility").all<RuleRow>();
         return results;
       });
 
-      const decision = await decideRead(key, rules.load, async () => false);
+      const decision = await decideRead(keyFromPath(new URL(request.url).pathname), rules.load, async () => false);
       if (!decision.ok) {
         if (decision.refusal === "unavailable") console.error("[upload] rules unavailable", decision.error);
         const refusal = REFUSALS[decision.refusal];
         return text(refusal.message, refusal.status, headers);
       }
+      const { key } = decision;
 
-      if (request.method === "HEAD") {
+      const isHead = request.method === "HEAD";
+      if (isHead && !CONDITIONS.some((name) => request.headers.has(name))) {
         const object = await env.BUCKET.head(key);
         if (!object) return text("Not found", 404, headers);
         describe(object, headers);
@@ -70,7 +64,12 @@ export function createHandler() {
         return new Response(null, { headers });
       }
 
-      const read = await readObject(env.BUCKET, key, request.headers);
+      const asked = new Headers(request.headers);
+      if (isHead) {
+        asked.delete("range");
+        asked.delete("if-range");
+      }
+      const read = await readObject(env.BUCKET, key, asked);
       if (read.kind === "missing") return text("Not found", 404, headers);
       if (read.kind === "unsatisfiable") {
         headers.set("content-range", read.contentRange);
@@ -92,6 +91,10 @@ export function createHandler() {
       }
 
       headers.set("content-length", String(object.size));
+      if (isHead) {
+        await object.body.cancel();
+        return new Response(null, { headers });
+      }
       return new Response(object.body, { headers });
     },
   } satisfies ExportedHandler<Env>;

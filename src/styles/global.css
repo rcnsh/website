@@ -55,10 +55,6 @@
       opacity: 0.01;
       transform: translateY(6px);
     }
-    to {
-      opacity: 1;
-      transform: none;
-    }
   }
 
   @keyframes art-in {
@@ -81,13 +77,11 @@
 @layer base {
   html {
     scrollbar-gutter: stable;
-    -webkit-tap-highlight-color: transparent;
   }
 
   body {
     background-color: var(--color-base);
     color: var(--color-ink);
-    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -117,6 +111,31 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--color-ink-faint) padding-box;
+  }
+}
+
+@layer components {
+  [data-point="up"] {
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  [data-point="down"] {
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+
+  [data-point][data-level="0"] {
+    background: var(--color-raised);
+  }
+  [data-point][data-level="1"] {
+    background: color-mix(in oklab, var(--color-brand-deep) 40%, var(--color-raised));
+  }
+  [data-point][data-level="2"] {
+    background: color-mix(in oklab, var(--color-brand-deep) 65%, var(--color-raised));
+  }
+  [data-point][data-level="3"] {
+    background: var(--color-brand-deep);
+  }
+  [data-point][data-level="4"] {
+    background: var(--color-brand);
   }
 }
 
@@ -181,8 +200,6 @@
     transition: transform 0.45s var(--ease-out-quint);
   }
 
-  &:hover,
-  &:focus-visible,
   &.tile:hover,
   &.tile:focus-visible {
     border-color: var(--color-line);
@@ -195,7 +212,7 @@
   }
 }
 
-@utility row-mark {
+@utility row-slash {
   position: relative;
 
   &::before {
@@ -214,6 +231,10 @@
       opacity 0.2s,
       translate 0.35s var(--ease-out-quint);
   }
+}
+
+@utility row-mark {
+  @apply row-slash;
 
   &:hover::before,
   &:focus-within::before {
@@ -243,24 +264,7 @@
 }
 
 @utility row-tick {
-  position: relative;
-
-  &::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 50%;
-    width: 9px;
-    height: 16px;
-    margin-top: -8px;
-    background: var(--color-brand);
-    clip-path: polygon(46% 0, 100% 0, 54% 100%, 0 100%);
-    opacity: 0;
-    translate: -8px 0;
-    transition:
-      opacity 0.2s,
-      translate 0.35s var(--ease-out-quint);
-  }
+  @apply row-slash;
 
   & > * {
     transition: translate 0.35s var(--ease-out-quint);
@@ -286,6 +290,10 @@
 
   &.tile {
     padding: 1.75rem 2rem 1.625rem;
+
+    @media (width < 40rem) {
+      padding: 1.375rem 1.25rem 1.5rem;
+    }
   }
 }
 
@@ -328,19 +336,6 @@
   color: var(--color-ink-faint);
 }
 
-@utility rule-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-
-  &::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: var(--color-line);
-  }
-}
-
 @utility placeholder-block {
   background: var(--color-raised);
   animation: pulse-dim 1.8s ease-in-out infinite;
@@ -360,7 +355,6 @@
   border-radius: 0.125rem;
   background: var(--color-raised);
   box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
   animation: pulse-dim 1.8s ease-in-out infinite;
   user-select: none;
 }
@@ -445,13 +439,11 @@
   }
 
   & hr {
-    border: 0;
     border-top: 1px solid var(--color-line);
     margin-block: 2.5em;
   }
 
   & :where(p, li, td, th, h2, h3, h4, blockquote) > code {
-    font-family: var(--font-mono);
     font-size: 0.8125em;
     color: var(--color-ink);
     background: var(--color-raised);
@@ -462,9 +454,6 @@
 
   & img,
   & video {
-    display: block;
-    max-width: 100%;
-    height: auto;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-card);
   }
@@ -473,7 +462,6 @@
     display: block;
     max-width: 100%;
     overflow-x: auto;
-    border-collapse: collapse;
     font-size: 0.9375rem;
   }
 
@@ -481,8 +469,11 @@
   & td {
     border-bottom: 1px solid var(--color-line);
     padding: 0.55rem 0.85rem 0.55rem 0;
-    text-align: left;
     vertical-align: top;
+  }
+
+  & th:not([align]) {
+    text-align: left;
   }
 
   & th {
@@ -507,7 +498,6 @@
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
-  scroll-behavior: auto !important;
 }
 ::view-transition-group(*),
 ::view-transition-old(*),
@@ -526,6 +516,5 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

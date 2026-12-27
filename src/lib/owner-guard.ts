@@ -7,9 +7,9 @@ import { writeOwnerHint } from "./owner-hint.ts";
 
 export type Viewer = { session: SessionUser | null; owner: boolean };
 
-export type Refusal = "forbidden" | "not-found" | "not-found-json" | "visitor";
+type Refusal = "forbidden" | "not-found" | "not-found-json" | "visitor";
 
-export type OwnerCheck = {
+type OwnerCheck = {
   refuse: Refusal;
   sameOrigin?: boolean;
 };

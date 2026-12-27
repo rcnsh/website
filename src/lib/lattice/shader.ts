@@ -1,12 +1,5 @@
 import { triangleTaps } from "./geometry.ts";
 
-export const VERTEX = /* glsl */ `
-attribute vec2 aPosition;
-void main() {
-  gl_Position = vec4(aPosition, 0.0, 1.0);
-}
-`;
-
 const TAPS = triangleTaps(3);
 const tapReads = TAPS.map(
   ([a, b, c]) => `  sum += texture2D(tex, clamp(texelAt(rect, a * ${a.toFixed(6)} + b * ${b.toFixed(6)} + c * ${c.toFixed(6)}), 0.0, 1.0)).rgb;`,
@@ -49,7 +42,6 @@ uniform vec3 uLevel4;
 
 const float ROW = 0.8660254;
 
-// Lattice coordinates to px within the field.
 vec2 latticePx(vec2 uv) {
   return vec2((uv.x - 0.5 * uv.y) * uCell, uv.y * uCell * ROW);
 }
@@ -65,17 +57,10 @@ const float COVER_SOLID_X = 0.5;
 const float COVER_SOLID_Y = 0.74;
 const float COVER_GONE_Y = 0.95;
 const float COVER_RANK = 0.45;
-// A title band's cover is a strip beside the title, not a square under a
-// name, so it is solid over most of its width and only its near end goes.
 const float BAND_GONE_X = 0.02;
 const float BAND_SOLID_X = 0.32;
-// A phone's band has room for the whole square beside the title, so only a
-// sliver of its near edge thins out.
 const float WHOLE_GONE_X = -0.04;
 const float WHOLE_SOLID_X = 0.1;
-// How far a cover's ordered dither moves a triangle, in level steps. A full
-// step weaves a tone-mapped cover all over, since most of it sits between
-// two levels; 0.6 still grades a glow without patterning the flat areas.
 const float COVER_DITHER = 0.6;
 
 float hash(vec2 p) {
@@ -88,17 +73,12 @@ vec2 texelAt(vec4 rect, vec2 point) {
   return (point - rect.xy) / rect.zw;
 }
 
-// The cover's mean over the triangle with corners a, b, c (px).
 float coverMean(sampler2D tex, vec4 rect, vec2 a, vec2 b, vec2 c) {
   vec3 sum = vec3(0.0);
 ${tapReads}
   return dot(sum / ${TAPS.length.toFixed(1)}, vec3(0.299, 0.587, 0.114));
 }
 
-// An ordered threshold in 0..1 for each triangle, from a 4x4 Bayer matrix on
-// the lattice's cells with the up and down triangles of a cell half a cycle
-// apart: 32 thresholds, spread as evenly as the grid allows. Fixed per
-// triangle, so the picture never shimmers.
 float bayer2(vec2 a) {
   a = floor(a);
   return fract(a.x / 2.0 + a.y * a.y * 0.75);
@@ -115,8 +95,6 @@ vec2 source(sampler2D tex, vec4 rect, float kind, vec2 centre, vec2 c0, vec2 c1,
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
 
   if (kind > 0.5) {
-    // A glyph's edges lie on triangle edges, so its centre says it all: its
-    // own triangles always, and a thinning scatter around it.
     vec4 texel = texture2D(tex, clamp(uv, 0.0, 1.0)) * inside;
     float lum = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
     vec2 away = (centre - (rect.xy + rect.zw * 0.5)) / (rect.zw * vec2(0.9, 1.9));
@@ -124,15 +102,10 @@ vec2 source(sampler2D tex, vec4 rect, float kind, vec2 centre, vec2 c0, vec2 c1,
     return vec2(lum, mix(ambient, 1.0, step(0.5, texel.a)));
   }
 
-  // A cover: the mean of what the triangle covers, so one stray pixel at its
-  // centre cannot decide it. Solid over most of its square, dissolving in a
-  // short band that ends before the text starts. On a phone it stays inside
-  // its own square and thins out down it, clear of the name below.
   float lum = coverMean(tex, rect, c0, c1, c2) * inside;
   vec2 n = centre / field;
   float goneX = mix(mix(COVER_GONE_X, BAND_GONE_X, uBand), WHOLE_GONE_X, uWhole);
   float solidX = mix(mix(COVER_SOLID_X, BAND_SOLID_X, uBand), WHOLE_SOLID_X, uWhole);
-  // The home field fades out at its foot; a band's foot is its rule.
   float foot = mix(1.0 - smoothstep(0.9, 1.0, n.y), 1.0, uBand);
   // Round the home cover a faint dark scatter; past a band's cover, which
   // ends on the page frame, nothing.
@@ -149,16 +122,6 @@ vec2 source(sampler2D tex, vec4 rect, float kind, vec2 centre, vec2 c0, vec2 c1,
   return vec2(lum, mix(band, ranked, inside));
 }
 
-bool inQuiet(vec2 at) {
-  for (int i = 0; i < QUIET_MAX; i++) {
-    if (i >= uQuietCount) break;
-    vec4 b = uQuiet[i];
-    if (all(greaterThanEqual(at, b.xy)) && all(lessThanEqual(at, b.zw))) return true;
-  }
-  return false;
-}
-
-// How far a point is from the nearest quiet box, px; 0 inside one.
 float quietDistance(vec2 at) {
   float d = 1e6;
   for (int i = 0; i < QUIET_MAX; i++) {
@@ -171,9 +134,7 @@ float quietDistance(vec2 at) {
 
 void main() {
   vec2 screen = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
-  // Nothing at all inside a quiet box, not even the tip of a triangle whose
-  // centre is outside it.
-  if (inQuiet(screen)) {
+  if (quietDistance(screen) <= 0.0) {
     gl_FragColor = vec4(0.0);
     return;
   }
@@ -223,11 +184,7 @@ void main() {
   float revealFront = mix(1.0, (uReveal * 1.5 - 0.25) - diagonal, inField);
   mixFront = mix(1.0, mixFront, inField);
 
-  // The pointer uncovers the lattice around it and lifts what is there.
   float near = uPointer.z * (1.0 - smoothstep(0.0, uReach, distance(centre, uPointer.xy - uField.xy)));
-  // Kept off a dense widget whose own triangles it would scramble: it thins
-  // out, triangle by triangle, as the pointer nears one and over a band
-  // round it (half its reach), so nothing stops at the box's edge.
   float quietEdge = uReach * 0.5;
   near *= smoothstep(0.0, quietEdge, quietDistance(uPointer.xy))
     * smoothstep(0.0, quietEdge, quietDistance(centre + uField.xy));
@@ -240,19 +197,12 @@ void main() {
 
   float breath = 0.055 * sin(uTime * 0.7 + id * 6.2831);
 
-  // Outside the field there is no picture, so the pointer's own light picks
-  // the level: uneven, like the dissolve, and kept to the two dimmest levels,
-  // because the page's text sits straight on top of it.
   float lum = mix(near * id * 0.38, s.x, inField);
   // A glyph is either lit or not, so only what is lit takes the light.
   float lit = mix(1.0, step(0.05, lum), kind);
-  // A cover's breath goes into its colour instead (below): added here it is
-  // a moving random dither that scrambles the ordered one.
   float cover = (1.0 - kind) * inField;
   lum = clamp(lum + breath * (1.0 - cover) * lit * inField + near * 0.22 * inField, 0.0, 1.0);
 
-  // A cover is dithered, so a gradient grades off instead of stepping
-  // between the five levels; a glyph's levels are exact.
   float dither = (threshold(cell, upper) - 0.5) * COVER_DITHER * cover;
   float level = clamp(floor(lum * 5.0 + dither), 0.0, 4.0);
   level = mix(level, floor(lum * 4.999), kind);

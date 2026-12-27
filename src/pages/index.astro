@@ -16,8 +16,7 @@ import { externalLinks, home, site } from "@/lib/site";
 
 const recentPosts = (await getPosts()).slice(0, 3);
 const [firstName, ...rest] = site.author.split(" ");
-const github = externalLinks.find((link) => link.icon === "github");
-const githubHref = github?.href ?? `https://github.com/${site.githubUser}`;
+const githubHref = `https://github.com/${site.githubUser}`;
 const elsewhere = externalLinks.map((link) => ({
   ...link,
   external: /^https?:/.test(link.href),
@@ -44,7 +43,7 @@ const elsewhere = externalLinks.map((link) => ({
           <NowPlaying client:load layout="home" />
         </section>
         <div class="hero-key-swatches mt-3.5" aria-hidden="true">
-          <i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i>
+          <i data-level="1" data-point="up"></i><i data-level="2" data-point="down"></i><i data-level="3" data-point="up"></i><i data-level="4" data-point="down"></i>
         </div>
       </div>
     </div>
@@ -148,7 +147,6 @@ const elsewhere = externalLinks.map((link) => ({
 
 <style>
   .hero {
-    position: relative;
     min-height: calc(100svh - var(--header-h));
     display: flex;
   }
@@ -230,23 +228,9 @@ const elsewhere = externalLinks.map((link) => ({
   .hero-key-swatches i {
     width: 13px;
     height: 11px;
-    clip-path: polygon(50% 0, 100% 100%, 0 100%);
   }
   .hero-key-swatches i:nth-child(even) {
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
     margin-inline: -5px;
-  }
-  .hero-key-swatches [data-level="1"] {
-    background: color-mix(in oklab, var(--color-brand-deep) 40%, var(--color-raised));
-  }
-  .hero-key-swatches [data-level="2"] {
-    background: color-mix(in oklab, var(--color-brand-deep) 65%, var(--color-raised));
-  }
-  .hero-key-swatches [data-level="3"] {
-    background: var(--color-brand-deep);
-  }
-  .hero-key-swatches [data-level="4"] {
-    background: var(--color-brand);
   }
 
   @media (max-width: 767px) {

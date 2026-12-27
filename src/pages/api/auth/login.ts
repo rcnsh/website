@@ -1,17 +1,17 @@
 import type { APIRoute } from "astro";
 import {
-  COOKIE_SECURE,
   OAUTH_RETURN_COOKIE,
   OAUTH_STATE_COOKIE,
   createAuthorizationUrl,
-  generateState,
+  randomToken,
 } from "@/lib/auth";
+import { COOKIE_SECURE } from "@/lib/cookies";
 import { returnPath } from "@/lib/return-path";
 
 export const prerender = false;
 
 export const GET: APIRoute = async ({ cookies, url, redirect }) => {
-  const state = generateState();
+  const state = randomToken();
   const authUrl = createAuthorizationUrl(url.origin, state);
   const options = {
     path: "/",

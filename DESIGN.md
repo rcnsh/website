@@ -12,7 +12,7 @@ current.
   the guestbook.
 - **Job:** show who he is and what he is doing right now, from live data.
 - **Limits set for the redesign:** the same colour palette and the same
-  features. Nothing was removed; every tile, page and control is still there.
+  features.
 
 ## Concepts considered
 
@@ -42,7 +42,7 @@ Screenshot:  the name at full size against the cover in triangles
 
 ## Driver
 
-One module, `src/lib/lattice/field.ts`, one canvas fixed behind every page. A
+One module, `src/lib/lattice/field.ts`, one sticky canvas behind every page. A
 page marks one element `data-lattice` and says what to draw there:
 
 | Value | Picture | Used by |
@@ -121,10 +121,8 @@ leading 0.86, sized so the surname ends before the cover turns solid.
   what is clickable as a whole keeps a bordered surface (`tile-link`: link
   tiles and repo cards), so a box now means "this goes
   somewhere".
-- The home field is drawn on 16px sides: at 24 a cover was about 35
-  triangles across and most sleeves read as blobs; at 14 the gutters dim the
-  picture and the grid stops looking like tiles. A band is finer still
-  (13px), so a picture a third of the height keeps its detail.
+- Triangles are sized so a sleeve is recognisable and the grid still reads as
+  tiles, finer in a band than on home ([ADR-0142](docs/adr/0142-cell-sizes-and-pointer-reach.md)).
 
 ## Motion
 
@@ -146,24 +144,15 @@ leading 0.86, sized so the surname ends before the cover turns solid.
 - The frame loop is the site's only standing `requestAnimationFrame` (the page
   transition's runs only while it plays), and it stops off
   screen, in a hidden tab, and whenever the field is still.
-- No GSAP, Lenis or OGL: the field is one fragment shader and about 300 lines
-  of plain WebGL, so the page budget barely moved.
+- No GSAP, Lenis or OGL: the field is one fragment shader and plain WebGL,
+  so the page budget barely moved.
 - A cover goes through four steps, each against a way the old picture failed
   (`lattice/cover.ts` and `shader.ts`):
-  - **Tone mapping** (`lattice/tone.ts`): stretched between its 2nd and 98th
-    luminance percentiles, then given the gamma (0.4 to 1.25) that brings its
-    mean to 0.28. A min-to-max stretch let one bright pixel push a dark sleeve
-    into the bottom two levels. The target is lower than a cover looked at on
-    its own would want, because the dissolve keeps bright triangles longest
-    and the dither lifts mid-tones: at 0.35 a dark sleeve came out lighter
-    than it feels, and Trench lost its black. Two guards on the stretch: a
-    cover with almost no range of its own (an all-black sleeve) is drawn at
-    its real brightness, since stretching nothing lit the whole field; and
-    the bottom 8% of the range stays black, or the gamma lifts the grain in a
-    black background a whole level.
-  - **Area average**: each triangle shows the mean of the picture under it,
-    not the pixel at its centre, so detail finer than a triangle evens out
-    instead of speckling.
+  - **Tone mapping** (`lattice/tone.ts`): spreads each cover over the five
+    levels, so a dark sleeve keeps its picture and still feels dark
+    ([ADR-0145](docs/adr/0145-cover-tone-curve.md)).
+  - **Area average**: evens out detail finer than a triangle, which would
+    speckle ([ADR-0137](docs/adr/0137-one-fragment-shader-on-the-triangle-lattice.md)).
   - **Dissolve**: solid from half its width, gone left of a quarter, so it
     ends clear of the home name's last letter. In the band the darkest
     triangles go first, mixed with chance so the edge stays ragged: a random

@@ -6,8 +6,6 @@ interface Secrets {
 	MUSIC_WAREHOUSE_TOKEN: string;
 }
 
-interface Env extends Secrets {}
-
 declare namespace Cloudflare {
 	interface Env extends Secrets {}
 }

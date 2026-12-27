@@ -19,8 +19,8 @@ async function htmlFiles(dir: string): Promise<string[]> {
     .sort();
 }
 
-function sha256(body: string): string {
-  return `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
+export function sha256(body: string): `sha256-${string}` {
+  return `sha256-${createHash("sha256").update(body).digest("base64")}`;
 }
 
 export async function unifyCsp(clientDir: string): Promise<string> {
@@ -49,10 +49,10 @@ export async function unifyCsp(clientDir: string): Promise<string> {
   for (const { file, html } of pages) {
     const page = relative(clientDir, file);
     for (const body of inlineScripts(html)) {
-      if (!scripts.has(sha256(body))) blocked.push(`${page}: <script> ${body.trim().slice(0, 80)}`);
+      if (!scripts.has(`'${sha256(body)}'`)) blocked.push(`${page}: <script> ${body.trim().slice(0, 80)}`);
     }
     for (const body of inlineStyles(html)) {
-      if (!styles.has(sha256(body))) blocked.push(`${page}: <style> ${body.trim().slice(0, 80)}`);
+      if (!styles.has(`'${sha256(body)}'`)) blocked.push(`${page}: <style> ${body.trim().slice(0, 80)}`);
     }
   }
   if (blocked.length > 0) {

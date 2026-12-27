@@ -1,5 +1,6 @@
 ---
 import Layout from "@/layouts/Layout.astro";
+import PageBand from "@/components/PageBand.astro";
 import RichText from "@/components/RichText.astro";
 import Streaks from "@/components/music/stats/Streaks.astro";
 import OnRepeat from "@/components/music/stats/OnRepeat.astro";
@@ -7,7 +8,7 @@ import TopAlbums from "@/components/music/stats/TopAlbums.astro";
 import TopOverTime from "@/components/music/stats/TopOverTime.astro";
 import TimeOfDay from "@/components/music/stats/TimeOfDay.astro";
 import Eras from "@/components/music/stats/Eras.astro";
-import { pageOgHref, pages, site } from "@/lib/site";
+import { pageOgHref, pages } from "@/lib/site";
 import { statsYears, WEEKDAYS } from "@/lib/music-stats-view";
 
 const page = pages.musicStats;
@@ -19,20 +20,11 @@ const pastYears = years.slice(0, -1).join(" ");
 
 <Layout title={page.title} description={page.description} image={pageOgHref("music")}>
   <div class="bento max-sm:gap-2.5">
-    <section data-lattice="mark"
-      class="page-band animate-rise"
-      aria-labelledby="stats-title"
-    >
-      <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 font-mono text-[11.5px] text-ink-faint">
-        <a href="/" class="transition-colors hover:text-ink">{site.name}</a>
-        <span class="text-line-strong" aria-hidden="true">/</span>
+    <PageBand title={page.title} current="stats" lattice="mark">
+      <Fragment slot="crumbs">
         <a href="/music" class="transition-colors hover:text-ink">music</a>
         <span class="text-line-strong" aria-hidden="true">/</span>
-        <span aria-current="page">stats</span>
-      </nav>
-      <h1 id="stats-title" class="display-face mt-5 text-[2.4rem] text-ink sm:mt-[26px] sm:text-[clamp(2.25rem,4vw,3rem)]">
-        {page.title}
-      </h1>
+      </Fragment>
       <RichText
         text="Powered by [music-warehouse](https://github.com/rcnsh/music-warehouse), my self-hosted Spotify history project."
         class="mt-3 block max-w-[52ch] text-[0.9375rem] leading-[1.65] text-ink-dim sm:text-[0.96875rem]"
@@ -50,7 +42,7 @@ const pastYears = years.slice(0, -1).join(" ");
           }
         </div>
       </fieldset>
-    </section>
+    </PageBand>
 
     <section
       class="tile col-span-12 animate-rise [animation-delay:30ms] max-sm:p-[18px]"
@@ -63,60 +55,39 @@ const pastYears = years.slice(0, -1).join(" ");
             <span class="ml-auto font-mono text-[11px]"><span class="placeholder-text w-24"></span></span>
           </div>
           <div class="grid gap-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-            <div class="flex flex-col" data-skel-years={liveYears}>
-              <p class="font-mono text-[3.25rem] font-semibold leading-none tracking-[-0.05em]">
-                <span class="placeholder-text w-10"></span>
-              </p>
-              <p class="mt-2 font-mono text-[11px]">
-                <span class="placeholder-ghost">weeks in a row with something playing every day</span>
-              </p>
-              <dl class="mt-5 grid grid-cols-2 gap-x-6 gap-y-4">
-                {
-                  [
-                    ["Longest", "text-lg font-semibold tracking-[-0.02em]", "w-20"],
-                    ["Days with a play", "text-lg font-semibold tracking-[-0.02em]", "w-12"],
-                  ].map(([label, type, width]) => (
-                    <div class="flex flex-col-reverse gap-1">
-                      <dt class="font-mono text-[10.5px] text-ink-dim">{label}</dt>
-                      <dd class:list={["font-mono", type]}><span class:list={["placeholder-text", width]} /></dd>
-                    </div>
-                  ))
-                }
-                {
-                  [0, 1].map(() => (
-                    <div class="flex flex-col-reverse gap-1">
-                      <dt class="font-mono text-[10.5px]"><span class="placeholder-ghost">10+ plays a day</span></dt>
-                      <dd class="font-mono text-[13px]"><span class="placeholder-ghost">2 weeks now · best 68 days</span></dd>
-                    </div>
-                  ))
-                }
-              </dl>
-            </div>
-            <div class="flex flex-col" data-skel-years={pastYears}>
-              <p class="font-mono text-[3.25rem] font-semibold leading-none tracking-[-0.05em]">
-                <span class="placeholder-text w-10"></span>
-              </p>
-              <p class="mt-2 font-mono text-[11px]">
-                <span class="placeholder-ghost">days in a row, the longest run of 2024</span>
-              </p>
-              <dl class="mt-5 grid grid-cols-2 gap-x-6 gap-y-4">
-                <div class="flex flex-col-reverse gap-1">
-                  <dt class="font-mono text-[10.5px] text-ink-dim">Days with a play</dt>
-                  <dd class="font-mono text-lg font-semibold tracking-[-0.02em]"><span class="placeholder-text w-12" /></dd>
+            {
+              [true, false].map((live) => (
+                <div class="flex flex-col" data-skel-years={live ? liveYears : pastYears}>
+                  <p class="font-mono text-[3.25rem] font-semibold leading-none tracking-[-0.05em]">
+                    <span class="placeholder-text w-10"></span>
+                  </p>
+                  <p class="mt-2 font-mono text-[11px]">
+                    <span class="placeholder-ghost">
+                      {live ? "weeks in a row with something playing every day" : "days in a row, the longest run of 2024"}
+                    </span>
+                  </p>
+                  <dl class="mt-5 grid grid-cols-2 gap-x-6 gap-y-4">
+                    {[...(live ? [["Longest", "w-20"]] : []), ["Days with a play", "w-12"]].map(([label, width]) => (
+                      <div class="flex flex-col-reverse gap-1">
+                        <dt class="font-mono text-[10.5px] text-ink-dim">{label}</dt>
+                        <dd class="font-mono text-lg font-semibold tracking-[-0.02em]"><span class:list={["placeholder-text", width]} /></dd>
+                      </div>
+                    ))}
+                    {[0, 1].map(() => (
+                      <div class="flex flex-col-reverse gap-1">
+                        <dt class="font-mono text-[10.5px]"><span class="placeholder-ghost">10+ plays a day</span></dt>
+                        <dd class="font-mono text-[13px]"><span class="placeholder-ghost">{live ? "2 weeks now · best 68 days" : "best 21 days"}</span></dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {!live && (
+                    <p class="mt-auto pt-5 font-mono text-[11px]">
+                      <span class="placeholder-ghost">Runs crossing into another year count only their 2024 days.</span>
+                    </p>
+                  )}
                 </div>
-                {
-                  [0, 1].map(() => (
-                    <div class="flex flex-col-reverse gap-1">
-                      <dt class="font-mono text-[10.5px]"><span class="placeholder-ghost">10+ plays a day</span></dt>
-                      <dd class="font-mono text-[13px]"><span class="placeholder-ghost">best 21 days</span></dd>
-                    </div>
-                  ))
-                }
-              </dl>
-              <p class="mt-auto pt-5 font-mono text-[11px]">
-                <span class="placeholder-ghost">Runs crossing into another year count only their 2024 days.</span>
-              </p>
-            </div>
+              ))
+            }
             <div>
               <p class="mb-2 font-mono text-[11px] text-ink-dim">Longest runs</p>
               <ol class="flex flex-col gap-2.5">
@@ -443,8 +414,7 @@ const pastYears = years.slice(0, -1).join(" ");
     if (!switcher) return;
     const TAGGED = "[data-year], [data-col-year], [data-card-year], [data-skel-years]";
     let chosen = "all";
-    const builtYears = [...switcher.querySelectorAll<HTMLInputElement>("input")].map((input) => input.value);
-    const buildLatest = builtYears.filter((year) => /^\d{4}$/.test(year)).sort().at(-1) ?? "";
+    const buildLatest = [...switcher.querySelectorAll<HTMLInputElement>("input")].at(-1)?.value ?? "";
 
     const markOne = (el: HTMLElement) => {
       if (el.dataset.skelYears !== undefined) {
@@ -468,7 +438,7 @@ const pastYears = years.slice(0, -1).join(" ");
       for (const year of newYears(offered, values)) {
         const input = template.querySelector("input")!.cloneNode() as HTMLInputElement;
         input.value = year;
-        input.checked = year === linked;
+        input.checked = year === new URLSearchParams(location.search).get("year");
         const label = template.cloneNode() as HTMLLabelElement;
         label.appendChild(input);
         label.appendChild(document.createTextNode(year));

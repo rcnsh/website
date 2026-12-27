@@ -6,7 +6,7 @@ interface Props {
 }
 
 const headings = Astro.props.headings.filter((h) => h.depth >= 2 && h.depth <= 4);
-const indent: Record<number, string> = { 2: "pl-3.5", 3: "pl-[26px] text-[0.8125rem]", 4: "pl-[38px] text-[0.8125rem]" };
+const indent: Record<number, string> = { 2: "pl-3.5 text-[0.84375rem]", 3: "pl-[26px] text-[0.8125rem]", 4: "pl-[38px] text-[0.8125rem]" };
 ---
 
 <nav class="tile" aria-labelledby="toc-heading" data-toc>
@@ -29,7 +29,7 @@ const indent: Record<number, string> = { 2: "pl-3.5", 3: "pl-[26px] text-[0.8125
             <a
               href={`#${h.slug}`}
               class:list={[
-                "toc-link -ml-px block border-l border-transparent py-[5px] pr-1 text-[0.84375rem] text-ink-faint transition-colors hover:text-ink",
+                "toc-link -ml-px block border-l border-transparent py-[5px] pr-1 text-ink-faint transition-colors hover:text-ink",
                 indent[h.depth],
               ]}
             >

@@ -33,8 +33,4 @@ describe("edge fade", () => {
     assert.deepEqual(edgeFade(-50, WIDE, NARROW), { left: 0, right: 32 });
     assert.deepEqual(edgeFade(9999, WIDE, NARROW), { left: 32, right: 0 });
   });
-
-  test("the fade size is configurable", () => {
-    assert.deepEqual(edgeFade(OVERFLOW / 2, WIDE, NARROW, 16), { left: 16, right: 16 });
-  });
 });

@@ -5,15 +5,13 @@ import type { NowPlayingPayload } from "./now-playing.ts";
 import type { NowPlaying, RecentTrack } from "./spotify-reads.ts";
 import { WarehouseShapeError } from "./warehouse-client.ts";
 
-export type { EdgeCache } from "./edge-cache.ts";
-
 export type NowPlayingReads = {
   live: () => Promise<NowPlaying>;
   lastPlayed: () => Promise<RecentTrack | null>;
   stored: () => Promise<RecentTrack | null>;
 };
 
-export type NowPlayingDeps = {
+type NowPlayingDeps = {
   cache: (name: string) => Promise<EdgeCache>;
   reads: NowPlayingReads;
   now: () => number;
@@ -53,7 +51,7 @@ export function createNowPlaying({ cache, reads, now, waitUntil }: NowPlayingDep
   async function fromCache(hit: Response): Promise<Response> {
     let payload = (await hit.json()) as NowPlayingPayload;
     const cachedAt = Number(hit.headers.get(CACHED_AT));
-    if (payload.state === "playing" && Number.isFinite(cachedAt)) {
+    if (payload.state === "playing") {
       payload = { ...payload, progressMs: Math.min(payload.progressMs + (now() - cachedAt), payload.durationMs) };
     }
     return json(payload);

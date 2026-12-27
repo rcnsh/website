@@ -28,12 +28,10 @@ const eraRhythmSchema = z.object({
   hour_share: z.array(share).length(24).nullable(),
   grid: z.array(z.array(share).length(24)).length(7).nullable(),
   hours_available_from: month.nullable(),
-  grid_available_from: month.nullable(),
 });
 
 const rhythmSchema = z.object({
-  as_of: z.string(),
-  range: z.object({ from: month, to: month }),
+  range: z.object({ from: month }),
   streaks: z.array(streakSetSchema),
   eras: z.array(eraRhythmSchema),
   years: z.array(
@@ -47,14 +45,12 @@ const rhythmSchema = z.object({
 });
 
 const repeatSchema = z.object({
-  as_of: z.string(),
   window_days: z.number().int(),
   tracks: z.array(
     z.object({
       track_id: z.string(),
       name: z.string(),
       artists: z.string(),
-      album: z.string().nullable(),
       image: z.string().nullable(),
       plays: z.number().int(),
       days: z.number().int(),
@@ -64,7 +60,6 @@ const repeatSchema = z.object({
   albums: z.array(
     z.object({
       name: z.string(),
-      artist: z.string(),
       image: z.string().nullable(),
       tracks_on_repeat: z.number().int(),
       plays: z.number().int(),
@@ -83,7 +78,6 @@ const albumSchema = z.object({
 });
 
 const albumsSchema = z.object({
-  as_of: z.string(),
   min_songs: z.number().int(),
   albums: z.array(albumSchema),
   years: z.array(z.object({ year: z.string(), partial: z.boolean(), albums: z.array(albumSchema) })),
@@ -93,7 +87,7 @@ const periodSchema = z.object({
   period: z.string(),
   partial: z.boolean(),
   plays: z.number().int(),
-  artists: z.array(z.object({ name: z.string(), plays: z.number().int(), share })),
+  artists: z.array(z.object({ name: z.string(), share })),
   tracks: z.array(
     z.object({
       track_id: z.string().nullish(),
@@ -106,55 +100,36 @@ const periodSchema = z.object({
 });
 
 const topSchema = z.object({
-  as_of: z.string(),
   quarters: z.array(periodSchema),
   years: z.array(periodSchema),
-  leaders: z.array(z.object({ name: z.string(), plays: z.number().int(), share: z.array(share) })),
+  leaders: z.array(z.object({ name: z.string(), share: z.array(share) })),
 });
 
-const artistShare = z.object({ artist: z.string(), share });
 const shift = z.object({ artist: z.string(), before: share, after: share });
 
 const erasSchema = z.object({
-  as_of: z.string(),
   move_month: month.nullable(),
-  window_months: z.number().int(),
-  latest_era: z.object({ key: z.string(), label: z.string() }).nullable(),
-  previous_era: z.object({ key: z.string(), label: z.string() }).nullable(),
   latest: z.object({ from: month, to: month }).nullable(),
   before: z.object({ from: month, to: month }).nullable(),
   ready: z.boolean(),
-  summary: z
-    .object({
-      known_artist_share: share,
-      new_artists: z.number().int(),
-      artists: z.number().int(),
-      change: share,
-      typical_change: z.object({
-        median: share,
-        min: share,
-        max: share,
-        windows: z.number().int(),
-        exceeded_by: z.number().int(),
-      }),
-    })
-    .nullable(),
-  top: z.object({ earlier: z.array(artistShare), before: z.array(artistShare), latest: z.array(artistShare) }),
   risers: z.array(shift),
   fallers: z.array(shift),
 });
 
-export type Rhythm = z.infer<typeof rhythmSchema>;
 export type StreakSet = z.infer<typeof streakSetSchema>;
 export type EraRhythm = z.infer<typeof eraRhythmSchema>;
-export type TopAlbum = z.infer<typeof albumSchema>;
-export type OnRepeat = z.infer<typeof repeatSchema>;
-export type TopAlbums = z.infer<typeof albumsSchema>;
-export type TopOverTime = z.infer<typeof topSchema>;
-export type Eras = z.infer<typeof erasSchema>;
+
+export async function islandData<T>(label: string, load: Promise<T>): Promise<T | null> {
+  try {
+    return await load;
+  } catch (error) {
+    console.error(`${label} island failed`, error);
+    return null;
+  }
+}
 
 const load = <T>(name: string, schema: z.ZodType<T>, freshForSeconds: number, maxStaleSeconds: number) =>
-  warehouse.read({ path: `/api/stats/${name}`, schema, cache: { key: `stats:${name}`, freshForSeconds, maxStaleSeconds } });
+  warehouse.read({ path: `/api/stats/${name}`, schema, cache: { key: `stats:v2:${name}`, freshForSeconds, maxStaleSeconds } });
 
 const HOUR = 60 * 60;
 const DAY = 24 * HOUR;

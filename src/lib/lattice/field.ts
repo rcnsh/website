@@ -4,10 +4,12 @@ import { cssPixels } from "../css-length.ts";
 import { liveUpdates, motionReduced, onPrefChange } from "../prefs.ts";
 import { coverTone, drawCover } from "./cover.ts";
 import { type CoverLayout, coverTexels, footDepth, placeCover, placeMark, type Rect } from "./geometry.ts";
-import { FRAGMENT, QUIET_MAX, VERTEX } from "./shader.ts";
+import { fullScreenProgram, rgb } from "./program.ts";
+import { FRAGMENT, QUIET_MAX } from "./shader.ts";
+import { BLANK, standIn } from "./stand-in.ts";
 import type { ToneCurve } from "./tone.ts";
 
-type Source = { texture: WebGLTexture; kind: 0 | 1; rect: Rect; key: string };
+type Source = { kind: 0 | 1; rect: Rect; key: string };
 
 const CELL_WIDE = 16;
 const CELL_NARROW = 17;
@@ -24,7 +26,6 @@ const cellOverride = (): number | null => {
   return px >= 6 && px <= 64 ? px : null;
 };
 
-const BLANK = "blank";
 const DRAWING_OVERDUE_MS = 4000;
 const MARK_INTRO_MS = 2500;
 
@@ -36,13 +37,8 @@ const MIX_SECONDS = 1.25;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 
-function hex(value: string): [number, number, number] {
-  const n = Number.parseInt(value.trim().slice(1), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
 const blend = (a: number[], b: number[], t: number) =>
-  a.map((channel, index) => channel + (b[index]! - channel) * t) as [number, number, number];
+  a.map((channel, index) => channel + (b[index] - channel) * t) as [number, number, number];
 
 function drawMark(): HTMLCanvasElement {
   const [minX, minY, width, height] = LOGO_VIEWBOX.split(" ").map(Number) as [number, number, number, number];
@@ -52,29 +48,24 @@ function drawMark(): HTMLCanvasElement {
   const context = canvas.getContext("2d")!;
   const scale = canvas.width / width;
   const tones = ["#ffffff", "#b4b4b4"];
+  context.scale(scale, scale);
+  context.translate(-minX, -minY);
   LOGO_POLYGONS.forEach((polygon, index) => {
-    const points = polygon.points.split(" ").map(Number);
-    context.beginPath();
-    for (let i = 0; i < points.length; i += 2) {
-      const x = (points[i]! - minX) * scale;
-      const y = (points[i + 1]! - minY) * scale;
-      if (i === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    }
-    context.closePath();
-    context.fillStyle = tones[index] ?? "#ffffff";
-    context.fill();
+    context.fillStyle = tones[index];
+    context.fill(new Path2D(`M${polygon.points}Z`));
   });
   return canvas;
 }
 
-function drawText(text: string): HTMLCanvasElement {
+const textFont = () =>
+  `700 440px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono") || "monospace"}`;
+
+function drawText(text: string, font: string): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 420;
   const context = canvas.getContext("2d")!;
-  const family = getComputedStyle(document.documentElement).getPropertyValue("--font-mono") || "monospace";
-  context.font = `700 440px ${family}`;
+  context.font = font;
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillStyle = "#ffffff";
@@ -83,7 +74,8 @@ function drawText(text: string): HTMLCanvasElement {
 }
 
 function svgPicture(svg: SVGSVGElement): string {
-  const [, , boxWidth = 100] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
+  const viewBox = svg.getAttribute("viewBox")!;
+  const [, , width, height] = viewBox.split(" ").map(Number);
   const shapes = [...svg.querySelectorAll<SVGElement>("path, circle, rect, polygon")]
     .map((shape) => ({ shape, level: Number(shape.dataset.level ?? 4) }))
     .sort((a, b) => a.level - b.level)
@@ -94,14 +86,12 @@ function svgPicture(svg: SVGSVGElement): string {
       copy.setAttribute("fill", `rgb(${grey},${grey},${grey})`);
       if (level >= 3) {
         copy.setAttribute("stroke", `rgb(${grey},${grey},${grey})`);
-        copy.setAttribute("stroke-width", String(boxWidth * 0.022));
+        copy.setAttribute("stroke-width", String(width * 0.022));
         copy.setAttribute("stroke-linejoin", "round");
       }
       return copy.outerHTML;
     })
     .join("");
-  const viewBox = svg.getAttribute("viewBox") ?? "0 0 100 100";
-  const [, , width, height] = viewBox.split(" ").map(Number);
   const markup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${height}">${shapes}</svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
 }
@@ -122,12 +112,10 @@ export function startLattice(canvas: HTMLCanvasElement): void {
   if (!gl) return;
 
   const textureOf = (picture: TexImageSource) => {
-    const texture = gl.createTexture()!;
+    const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return texture;
@@ -139,80 +127,57 @@ export function startLattice(canvas: HTMLCanvasElement): void {
   const aspects = new Map<string, number>();
 
   const build = () => {
-    const compile = (type: number, text: string) => {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, text);
-      gl.compileShader(shader);
-      return shader;
-    };
-    const program = gl.createProgram()!;
-    gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX));
-    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram, not a React hook.
-    gl.useProgram(program);
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const position = gl.getAttribLocation(program, "aPosition");
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    const program = fullScreenProgram(gl, FRAGMENT);
+    if (!program) return null;
     gl.enable(gl.SCISSOR_TEST);
-    gl.clearColor(0, 0, 0, 0);
 
     const uniform = (name: string) => gl.getUniformLocation(program, name);
 
     const style = getComputedStyle(document.documentElement);
-    const raised = hex(style.getPropertyValue("--color-raised"));
-    const deep = hex(style.getPropertyValue("--color-brand-deep"));
-    const brand = hex(style.getPropertyValue("--color-brand"));
+    const raised = rgb(style.getPropertyValue("--color-raised"));
+    const deep = rgb(style.getPropertyValue("--color-brand-deep"));
+    const brand = rgb(style.getPropertyValue("--color-brand"));
     [raised, blend(raised, deep, 0.4), blend(raised, deep, 0.65), deep, brand].forEach((colour, level) => {
       gl.uniform3fv(uniform(`uLevel${level}`), colour);
     });
 
-    const mark = textureOf(drawMark());
     textures.clear();
     coverSizes.clear();
-    textures.set("mark", mark);
+    textures.set("mark", textureOf(drawMark()));
     textures.set(BLANK, textureOf(new ImageData(1, 1)));
 
     return {
-      mark,
-      locations: {
-        resolution: uniform("uResolution"),
-        field: uniform("uField"),
-        cell: uniform("uCell"),
-        gap: uniform("uGap"),
-        time: uniform("uTime"),
-        reveal: uniform("uReveal"),
-        mix: uniform("uMix"),
-        fade: uniform("uFade"),
-        narrow: uniform("uNarrow"),
-        band: uniform("uBand"),
-        whole: uniform("uWhole"),
-        pointer: uniform("uPointer"),
-        reach: uniform("uReach"),
-        quiet: uniform("uQuiet"),
-        quietCount: uniform("uQuietCount"),
-        from: uniform("uFrom"),
-        to: uniform("uTo"),
-        fromRect: uniform("uFromRect"),
-        toRect: uniform("uToRect"),
-        fromKind: uniform("uFromKind"),
-        toKind: uniform("uToKind"),
-      },
+      resolution: uniform("uResolution"),
+      field: uniform("uField"),
+      cell: uniform("uCell"),
+      gap: uniform("uGap"),
+      time: uniform("uTime"),
+      reveal: uniform("uReveal"),
+      mix: uniform("uMix"),
+      fade: uniform("uFade"),
+      narrow: uniform("uNarrow"),
+      band: uniform("uBand"),
+      whole: uniform("uWhole"),
+      pointer: uniform("uPointer"),
+      reach: uniform("uReach"),
+      quiet: uniform("uQuiet"),
+      quietCount: uniform("uQuietCount"),
+      from: uniform("uFrom"),
+      to: uniform("uTo"),
+      fromRect: uniform("uFromRect"),
+      toRect: uniform("uToRect"),
+      fromKind: uniform("uFromKind"),
+      toKind: uniform("uToKind"),
     };
   };
 
   const built = build();
   if (!built) return;
-  let { locations, mark: markTexture } = built;
-  let lost = false;
+  let locations = built;
 
   let host: HTMLElement | null = null;
   let want = "mark";
-  let from: Source = { texture: markTexture, kind: 1, rect: { x: 0, y: 0, w: 1, h: 1 }, key: "mark" };
+  let from: Source = { kind: 1, rect: { x: 0, y: 0, w: 1, h: 1 }, key: "mark" };
   let to: Source = from;
   let mixStarted = Number.NEGATIVE_INFINITY;
   let revealStarted = performance.now();
@@ -273,9 +238,9 @@ export function startLattice(canvas: HTMLCanvasElement): void {
   const resize = () => {
     const root = getComputedStyle(document.documentElement);
     pageFrame = cssPixels(root.getPropertyValue("--container-page"), Number.parseFloat(root.fontSize)) ?? Number.POSITIVE_INFINITY;
-    ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
     narrow = window.innerWidth < NARROW_BELOW;
-    const width = Math.round(window.innerWidth * ratio);
+    const width = Math.round(canvas.clientWidth * ratio);
     const height = Math.round(window.innerHeight * ratio);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
@@ -284,27 +249,25 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     gl.viewport(0, 0, width, height);
   };
 
-  const coverTexture = (key: string, rect: Rect): WebGLTexture | undefined => {
+  const coverTexture = (key: string, rect: Rect) => {
     const art = covers.get(key);
-    const drawn = textures.get(key);
-    if (!art || !fieldSize.w) return drawn;
+    if (!art || !fieldSize.w) return;
     const size = coverTexels(rect, cellSize());
-    if (drawn && coverSizes.get(key) === size) return drawn;
-    if (drawn) gl.deleteTexture(drawn);
-    const texture = textureOf(drawCover(art.image, size, art.tone));
-    textures.set(key, texture);
+    if (textures.has(key) && coverSizes.get(key) === size) return;
+    gl.deleteTexture(textures.get(key) ?? null);
+    textures.set(key, textureOf(drawCover(art.image, size, art.tone)));
     coverSizes.set(key, size);
-    return texture;
   };
 
   const replace = (source: Source): Source => {
     const rect = place(source.key);
-    return { ...source, rect, texture: coverTexture(source.key, rect) ?? source.texture };
+    coverTexture(source.key, rect);
+    return { ...source, rect };
   };
 
   const prune = () => {
     const cover = currentCover();
-    const playing = cover ? `cover:${cover.image}` : "";
+    const playing = cover ? `cover:${cover}` : "";
     for (const key of covers.keys()) {
       if (key === from.key || key === to.key || key === want || key === playing) continue;
       const texture = textures.get(key);
@@ -321,7 +284,7 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     if (to.key === key) return;
     const awaited = to.key === BLANK;
     from = to;
-    to = replace({ texture: markTexture, kind: key.startsWith("cover:") ? 0 : 1, rect: place(key), key });
+    to = replace({ kind: key.startsWith("cover:") ? 0 : 1, rect: place(key), key });
     if (fresh && !awaited) {
       from = to;
       mixStarted = Number.NEGATIVE_INFINITY;
@@ -336,12 +299,13 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     const holding = asked === "cover" && performance.now() < introUntil;
     const cover = asked === "cover" && !holding ? currentCover() : null;
     const drawing = asked.startsWith("svg:") ? document.querySelector<SVGSVGElement>(asked.slice(4)) : null;
+    const picture = drawing && svgPicture(drawing);
     const key = cover
-      ? `cover:${cover.image}`
+      ? `cover:${cover}`
       : asked.startsWith("text:")
         ? asked
-        : drawing
-          ? `${asked}:${[...drawing.querySelectorAll<SVGElement>("[data-level]")].map((shape) => shape.dataset.level).join("")}`
+        : picture
+          ? `${asked}:${picture}`
           : asked.startsWith("svg:")
             ? BLANK
             : "mark";
@@ -350,7 +314,7 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     pending?.disconnect();
     clearTimeout(overdue);
     if (asked.startsWith("svg:") && !drawing) {
-      overdue = window.setTimeout(() => want === BLANK && show("mark"), DRAWING_OVERDUE_MS);
+      overdue = window.setTimeout(() => show("mark"), DRAWING_OVERDUE_MS);
       pending = new MutationObserver(() => {
         if (document.querySelector(asked.slice(4))) resolve();
       });
@@ -359,9 +323,9 @@ export function startLattice(canvas: HTMLCanvasElement): void {
 
     if (holding) {
       const next = currentCover();
-      const nextKey = next ? `cover:${next.image}` : "";
+      const nextKey = next ? `cover:${next}` : "";
       if (next && !covers.has(nextKey))
-        loadImage(next.image)
+        loadImage(next)
           .then((image) => covers.set(nextKey, { image, tone: coverTone(image) }))
           .catch(() => {});
     }
@@ -369,14 +333,25 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     if (textures.has(key) || covers.has(key)) return show(key);
 
     if (key.startsWith("text:")) {
-      textures.set(key, textureOf(drawText(key.slice(5))));
-      return show(key);
+      const text = key.slice(5);
+      const font = textFont();
+      const write = () => {
+        textures.set(key, textureOf(drawText(text, font)));
+        show(key);
+      };
+      if (document.fonts.check(font, text)) return write();
+      show(standIn(asked, to.key));
+      document.fonts
+        .load(font, text)
+        .catch(() => {})
+        .then(() => {
+          if (want === key) write();
+        });
+      return;
     }
 
-    if (!drawing) show("mark");
-    else if (!to.key.startsWith(`${asked}:`)) show(BLANK);
-    if (!cover && !drawing) return;
-    loadImage(cover ? cover.image : svgPicture(drawing!))
+    show(standIn(asked, to.key));
+    loadImage(cover ?? picture!)
       .then((image) => {
         if (cover) covers.set(key, { image, tone: coverTone(image) });
         else aspects.set(key, image.naturalWidth / Math.max(image.naturalHeight, 1));
@@ -385,6 +360,7 @@ export function startLattice(canvas: HTMLCanvasElement): void {
         else prune();
       })
       .catch(() => {
+        if (cover && want === key) show("mark");
       });
   };
 
@@ -402,7 +378,7 @@ export function startLattice(canvas: HTMLCanvasElement): void {
 
   const draw = (now: number) => {
     frame = 0;
-    if (!host || document.hidden || lost) return;
+    if (!host || document.hidden || gl.isContextLost()) return;
     if (!host.isConnected) {
       bind();
       if (!host) return;
@@ -410,10 +386,10 @@ export function startLattice(canvas: HTMLCanvasElement): void {
 
     pointer.target = now - pointer.moved < POINTER_LINGER_MS ? 1 : 0;
     const uncovering = !still() && (pointer.target > 0 || pointer.strength > 0.01);
+    gl.scissor(0, 0, canvas.width, canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     if (!visible && !uncovering) {
       pointer.strength = 0;
-      gl.scissor(0, 0, canvas.width, canvas.height);
-      gl.clear(gl.COLOR_BUFFER_BIT);
       return;
     }
 
@@ -441,8 +417,6 @@ export function startLattice(canvas: HTMLCanvasElement): void {
 
     const top = uncovering ? 0 : Math.max(0, Math.floor(field.y));
     const bottom = uncovering ? canvas.height : Math.min(canvas.height, Math.ceil(field.y + field.h));
-    gl.scissor(0, 0, canvas.width, canvas.height);
-    gl.clear(gl.COLOR_BUFFER_BIT);
     if (bottom > top) {
       gl.scissor(0, canvas.height - bottom, canvas.width, bottom - top);
 
@@ -469,10 +443,10 @@ export function startLattice(canvas: HTMLCanvasElement): void {
       gl.uniform1f(locations.toKind, to.kind);
 
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, textures.get(from.key) ?? from.texture);
+      gl.bindTexture(gl.TEXTURE_2D, textures.get(from.key) ?? null);
       gl.uniform1i(locations.from, 0);
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, textures.get(to.key) ?? to.texture);
+      gl.bindTexture(gl.TEXTURE_2D, textures.get(to.key) ?? null);
       gl.uniform1i(locations.to, 1);
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -490,9 +464,8 @@ export function startLattice(canvas: HTMLCanvasElement): void {
   let introUntil = 0;
   let introTimer = 0;
   let introPlayed = false;
-  const introHere = () => host?.dataset.lattice === "cover" && host.hasAttribute("data-lattice-intro");
   const startIntro = () => {
-    if (!introHere() || still() || introPlayed) return;
+    if (still() || introPlayed) return;
     introPlayed = true;
     introUntil = performance.now() + MARK_INTRO_MS;
     introTimer = window.setTimeout(() => {
@@ -525,7 +498,7 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     });
     watching.observe(host);
     arrived = true;
-    if (!introHere()) {
+    if (!host.hasAttribute("data-lattice-intro")) {
       clearTimeout(introTimer);
       introUntil = 0;
     } else startIntro();
@@ -560,23 +533,16 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     pointer.moved = Number.NEGATIVE_INFINITY;
   });
 
-  canvas.addEventListener("webglcontextlost", (event) => {
-    event.preventDefault();
-    lost = true;
-    cancelAnimationFrame(frame);
-    frame = 0;
-  });
+  canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
   canvas.addEventListener("webglcontextrestored", () => {
     const rebuilt = build();
     if (!rebuilt) return;
-    ({ locations, mark: markTexture } = rebuilt);
-    lost = false;
-    from = to = { texture: markTexture, kind: 1, rect: place("mark"), key: "mark" };
+    locations = rebuilt;
+    from = to = { kind: 1, rect: place("mark"), key: "mark" };
     resize();
     resolve();
     wake();
   });
 
-  revealStarted = performance.now();
   bind();
 }

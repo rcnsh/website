@@ -1,9 +1,10 @@
 import type { APIRoute } from "astro";
-import { PostConflictError, writePostFile } from "@/lib/blog-repo";
+import { writePostFile } from "@/lib/blog-repo";
 import { privateJson } from "@/lib/http";
 import { requireOwner } from "@/lib/owner";
-import { isSlug } from "@/lib/post-slug";
+import { isSlug, slugProblem } from "@/lib/post-slug";
 import { postInput, serialisePost } from "@/lib/post-source";
+import { writeFailure } from "@/lib/post-write-error";
 
 export const prerender = false;
 
@@ -19,7 +20,7 @@ export const POST: APIRoute = async ({ request, cookies, url, locals }) => {
   }
 
   const { slug, sha, ...rest } = (body ?? {}) as { slug?: unknown; sha?: unknown };
-  if (!isSlug(slug)) return privateJson({ error: "Slugs are lowercase letters, digits and single hyphens" }, 400);
+  if (!isSlug(slug)) return privateJson({ error: slugProblem(slug) }, 400);
   if (sha !== null && typeof sha !== "string") return privateJson({ error: "Bad sha" }, 400);
 
   const parsed = postInput.safeParse(rest);
@@ -34,17 +35,8 @@ export const POST: APIRoute = async ({ request, cookies, url, locals }) => {
     const result = await writePostFile(slug, serialisePost(parsed.data), sha, message);
     return privateJson(result);
   } catch (error) {
-    if (error instanceof PostConflictError) {
-      return privateJson(
-        {
-          error: sha
-            ? "This post changed on GitHub since you opened it. Copy your text, reload, and reapply it."
-            : "A post with this slug already exists.",
-        },
-        409,
-      );
-    }
-    console.error("[blog] commit failed", slug, error);
-    return privateJson({ error: "GitHub refused the commit. Check BLOG_REPO_TOKEN." }, 502);
+    const { status, message } = writeFailure(error, Boolean(sha));
+    if (status !== 409) console.error("[blog] commit failed", slug, error);
+    return privateJson({ error: message }, status);
   }
 };

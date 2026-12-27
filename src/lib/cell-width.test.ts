@@ -21,6 +21,15 @@ describe("cellWidth", () => {
     }
   });
 
+  it("measures a joined character once, not by its parts", () => {
+    for (const char of ["👍🏽", "🇸🇬", "👨‍👩‍👧", "❤️", "1️⃣"]) {
+      assert.equal(cellWidth(char), 2, char);
+    }
+    for (const char of ["e\u0301", "कि", "🇸"]) {
+      assert.equal(cellWidth(char), 1, char);
+    }
+  });
+
   it("keeps half-width katakana and text-style symbols narrow", () => {
     for (const char of ["ｶ", "☺", "©"]) {
       assert.equal(cellWidth(char), 1, char);

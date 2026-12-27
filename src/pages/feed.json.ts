@@ -1,10 +1,9 @@
-import type { APIContext } from "astro";
 import { getPosts, postHref } from "@/lib/blog";
 import { pages, site } from "@/lib/site";
 
-export async function GET(context: APIContext) {
+export async function GET() {
   const posts = await getPosts();
-  const base = (context.site?.toString() ?? site.url).replace(/\/+$/, "");
+  const base = site.url.replace(/\/+$/, "");
 
   const feed = {
     version: "https://jsonfeed.org/version/1.1",

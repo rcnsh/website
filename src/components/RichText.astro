@@ -2,14 +2,9 @@
 interface Props {
   text: string;
   class?: string;
-  linkClass?: string;
 }
 
-const {
-  text,
-  class: className,
-  linkClass = "text-ink underline decoration-line-strong underline-offset-[3px] transition-colors hover:decoration-brand",
-} = Astro.props;
+const { text, class: className } = Astro.props;
 
 type Segment =
   | { kind: "text"; value: string }
@@ -32,22 +27,22 @@ let cursor = 0;
 
 for (const match of text.matchAll(LINK)) {
   const [whole, label, href] = match;
-  const index = match.index ?? 0;
+  const { index } = match;
 
   if (index > cursor) {
     segments.push({ kind: "text", value: text.slice(cursor, index) });
   }
 
-  const url = safeHref(href!);
+  const url = safeHref(href);
   if (url) {
     segments.push({
       kind: "link",
-      value: label!,
+      value: label,
       href: url,
       external: /^https?:/.test(url),
     });
   } else {
-    segments.push({ kind: "text", value: label! });
+    segments.push({ kind: "text", value: label });
   }
 
   cursor = index + whole.length;
@@ -65,7 +60,7 @@ if (cursor < text.length) {
         href={segment.href}
         target={segment.external ? "_blank" : undefined}
         rel={segment.external ? "noopener noreferrer" : undefined}
-        class={linkClass}
+        class="text-ink underline decoration-line-strong underline-offset-[3px] transition-colors hover:decoration-brand"
       >
         {segment.value}
       </a>

@@ -9,16 +9,13 @@ export const TONE = {
   toe: 0.08,
 } as const;
 
-export type ToneOptions = typeof TONE;
-
 export const luminance = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
 
 export function percentile(sorted: ArrayLike<number>, p: number): number {
-  if (sorted.length === 0) return 0;
-  const at = Math.min(Math.max(p, 0), 1) * (sorted.length - 1);
+  const at = p * (sorted.length - 1);
   const below = Math.floor(at);
   const above = Math.min(below + 1, sorted.length - 1);
-  return sorted[below]! + (sorted[above]! - sorted[below]!) * (at - below);
+  return sorted[below] + (sorted[above] - sorted[below]) * (at - below);
 }
 
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
@@ -28,14 +25,13 @@ const smoothstep = (from: number, to: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const shaped = (stretched: number, gamma: number, toe: number) =>
-  stretched ** gamma * (toe > 0 ? smoothstep(0, toe, stretched) : 1);
+const shaped = (stretched: number, gamma: number) => stretched ** gamma * smoothstep(0, TONE.toe, stretched);
 
-export function gammaForMean(values: ArrayLike<number>, target: number, min: number, max: number, toe = 0): number {
+export function gammaForMean(values: ArrayLike<number>, target: number, min: number, max: number): number {
   const meanAt = (gamma: number) => {
     let sum = 0;
-    for (let i = 0; i < values.length; i++) sum += shaped(values[i]!, gamma, toe);
-    return sum / Math.max(values.length, 1);
+    for (let i = 0; i < values.length; i++) sum += shaped(values[i], gamma);
+    return sum / values.length;
   };
   if (meanAt(min) <= target) return min;
   if (meanAt(max) >= target) return max;
@@ -54,31 +50,24 @@ export type ToneCurve = {
   white: number;
   gamma: number;
   strength: number;
-  toe: number;
 };
 
-export function toneCurve(lums: ArrayLike<number>, options: ToneOptions = TONE): ToneCurve {
-  const plain: ToneCurve = { black: 0, white: 255, gamma: 1, strength: 0, toe: 0 };
-  if (lums.length === 0) return plain;
+export function toneCurve(lums: ArrayLike<number>): ToneCurve {
+  const plain: ToneCurve = { black: 0, white: 255, gamma: 1, strength: 0 };
   const sorted = Float32Array.from(lums).sort();
-  const black = percentile(sorted, options.low);
-  const white = percentile(sorted, options.high);
-  const strength = smoothstep(options.flat, options.full, (white - black) / 255);
+  const black = percentile(sorted, TONE.low);
+  const white = percentile(sorted, TONE.high);
+  const strength = smoothstep(TONE.flat, TONE.full, (white - black) / 255);
   if (strength === 0) return plain;
   const stretched = new Float32Array(lums.length);
-  for (let i = 0; i < lums.length; i++) stretched[i] = clamp01((lums[i]! - black) / (white - black));
-  const gamma = gammaForMean(stretched, options.mean, options.minGamma, options.maxGamma, options.toe);
-  return { black, white, gamma, strength, toe: options.toe };
+  for (let i = 0; i < lums.length; i++) stretched[i] = clamp01((lums[i] - black) / (white - black));
+  const gamma = gammaForMean(stretched, TONE.mean, TONE.minGamma, TONE.maxGamma);
+  return { black, white, gamma, strength };
 }
 
-export function applyTone(lum: number, { black, white, gamma, strength, toe }: ToneCurve): number {
+export function applyTone(lum: number, { black, white, gamma, strength }: ToneCurve): number {
   const real = clamp01(lum / 255);
   if (strength === 0) return real;
   const stretched = clamp01((lum - black) / (white - black));
-  return real + (shaped(stretched, gamma, toe) - real) * strength;
-}
-
-export function toneMap(lums: ArrayLike<number>, options: ToneOptions = TONE): Float32Array {
-  const curve = toneCurve(lums, options);
-  return Float32Array.from(lums, (lum) => applyTone(lum, curve));
+  return real + (shaped(stretched, gamma) - real) * strength;
 }

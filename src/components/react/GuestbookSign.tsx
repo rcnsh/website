@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { GithubIcon } from "@/components/react/BrandIcons";
 import type { SignerView } from "@/lib/guestbook-signer";
 import { cn, relativeTime } from "@/lib/utils";
-import GuestbookForm from "./GuestbookForm";
+import GuestbookForm, { clearDraft } from "./GuestbookForm";
 import { useSigner } from "./useSigner";
 
 type Props = { maxLength: number };
@@ -25,6 +25,8 @@ function errorText(code: string, maxLength: number): string | null {
       return "One message a day — you've already had yours.";
     case "db":
       return "Couldn't save that. Try again in a moment.";
+    case "delete":
+      return "Couldn't delete that. Try again in a moment.";
     case "refused":
       return "That didn't go through. Try again in a moment.";
     default:
@@ -41,7 +43,9 @@ export default function GuestbookSign({ maxLength }: Props) {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    setStatus({ error: params.get("error"), posted: params.has("posted") });
+    const posted = params.has("posted");
+    if (posted) clearDraft();
+    setStatus({ error: params.get("error"), posted });
   }, []);
 
   const error = status.error ? errorText(status.error, maxLength) : null;
@@ -65,7 +69,6 @@ export default function GuestbookSign({ maxLength }: Props) {
       <Body
         view={view}
         maxLength={maxLength}
-        restoreDraft={Boolean(status.error)}
         onRemaining={setRemaining}
       />
       <div role="status">
@@ -119,12 +122,10 @@ function SignedOut({ placeholder = false }: { placeholder?: boolean }) {
 function Body({
   view,
   maxLength,
-  restoreDraft,
   onRemaining,
 }: {
   view: SignerView | "failed" | null;
   maxLength: number;
-  restoreDraft: boolean;
   onRemaining: (remaining: number) => void;
 }) {
   if (view === null) return <SignedOut placeholder />;
@@ -155,7 +156,7 @@ function Body({
           <span className="h-[30px] w-[30px] shrink-0 rounded-full bg-raised" />
         )}
         <p className="min-w-0 truncate font-mono text-[12.5px] text-ink-dim">@{signer.username}</p>
-        <form method="POST" action="/api/auth/logout" data-astro-reload className="ml-auto">
+        <form method="POST" action="/api/auth/logout" data-astro-reload onSubmit={clearDraft} className="ml-auto">
           <button
             type="submit"
             className="-my-2 py-2 font-mono text-xs text-ink-faint underline decoration-line-strong underline-offset-[3px] transition-colors hover:text-ink-dim hover:decoration-brand"
@@ -179,7 +180,7 @@ function Body({
           </span>
         </p>
       ) : (
-        <GuestbookForm maxLength={maxLength} restoreDraft={restoreDraft} onRemaining={onRemaining} />
+        <GuestbookForm maxLength={maxLength} onRemaining={onRemaining} />
       )}
     </div>
   );

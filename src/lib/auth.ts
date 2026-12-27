@@ -1,19 +1,15 @@
-import { deadline } from "./upstream";
+import { deadline, ensureOk, githubHeaders } from "./upstream";
 import { eq, lt } from "drizzle-orm";
 import { env } from "cloudflare:workers";
 import type { AstroCookies } from "astro";
 import { getDb, schema } from "./db";
 import { COOKIE_PREFIX } from "./cookies";
+import { hex, sha256Hex } from "./hash";
 import { OWNER_HINT_COOKIE, writeOwnerHint } from "./owner-hint";
 import { deleteSessionCookie, SESSION_COOKIE, writeSessionCookie } from "./session-cookie";
 
-export { COOKIE_SECURE } from "./cookies";
-export { SESSION_COOKIE } from "./session-cookie";
-
 export const OAUTH_STATE_COOKIE = `${COOKIE_PREFIX}rcnsh_oauth_state`;
 export const OAUTH_RETURN_COOKIE = `${COOKIE_PREFIX}rcnsh_oauth_return`;
-
-const USER_AGENT = "rcn.sh";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 const SESSION_REFRESH_MS = SESSION_TTL_MS / 2;
@@ -21,7 +17,6 @@ const SESSION_REFRESH_MS = SESSION_TTL_MS / 2;
 export type SessionUser = {
   githubId: number;
   username: string;
-  displayName: string | null;
   avatarUrl: string | null;
 };
 
@@ -68,7 +63,7 @@ export async function exchangeCodeForToken(
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
       Accept: "application/json",
-      "User-Agent": USER_AGENT,
+      "User-Agent": "rcn.sh",
     },
     body: new URLSearchParams({
       grant_type: "authorization_code",
@@ -80,9 +75,7 @@ export async function exchangeCodeForToken(
     signal: deadline(),
   });
 
-  if (!response.ok) {
-    throw new Error(`GitHub token exchange failed: ${response.status}`);
-  }
+  ensureOk(response, "GitHub token exchange");
 
   const payload = (await response.json()) as {
     access_token?: string;
@@ -98,23 +91,8 @@ export async function exchangeCodeForToken(
   return payload.access_token;
 }
 
-function randomToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-export function generateState(): string {
-  return randomToken();
-}
-
-async function hashToken(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(token),
-  );
-  return Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
+export function randomToken(): string {
+  return hex(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 export async function sweepExpiredSessions(): Promise<void> {
@@ -128,7 +106,7 @@ export async function createSession(
   cookies: AstroCookies,
 ): Promise<void> {
   const token = randomToken();
-  const id = await hashToken(token);
+  const id = await sha256Hex(token);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
   const db = getDb();
@@ -143,7 +121,7 @@ export async function getSession(
   const token = cookies.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
-  const id = await hashToken(token);
+  const id = await sha256Hex(token);
   const db = getDb();
   const [row] = await db
     .select()
@@ -175,7 +153,6 @@ export async function getSession(
   return {
     githubId: row.githubId,
     username: row.username,
-    displayName: row.displayName,
     avatarUrl: row.avatarUrl,
   };
 }
@@ -189,7 +166,7 @@ export function isOwner(user: SessionUser | null): boolean {
 export async function destroySession(cookies: AstroCookies): Promise<void> {
   const token = cookies.get(SESSION_COOKIE)?.value;
   if (token) {
-    const id = await hashToken(token);
+    const id = await sha256Hex(token);
     await getDb().delete(schema.sessions).where(eq(schema.sessions.id, id));
   }
   deleteSessionCookie(cookies);
@@ -197,29 +174,21 @@ export async function destroySession(cookies: AstroCookies): Promise<void> {
 
 export async function fetchGitHubUser(accessToken: string): Promise<SessionUser> {
   const response = await fetch("https://api.github.com/user", {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/vnd.github+json",
-      "User-Agent": USER_AGENT,
-    },
+    headers: githubHeaders(accessToken),
     signal: deadline(),
   });
 
-  if (!response.ok) {
-    throw new Error(`GitHub user lookup failed: ${response.status}`);
-  }
+  ensureOk(response, "GitHub user lookup");
 
   const profile = (await response.json()) as {
     id: number;
     login: string;
-    name: string | null;
     avatar_url: string | null;
   };
 
   return {
     githubId: profile.id,
     username: profile.login,
-    displayName: profile.name,
     avatarUrl: profile.avatar_url,
   };
 }

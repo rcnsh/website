@@ -1,4 +1,4 @@
-import { cellWidth } from "./cell-width.ts";
+import { cellWidth, graphemes } from "./cell-width.ts";
 import { type Key, LineEditor, parseKeys, printable, toTerminal } from "./line-editor.ts";
 import { complete, run, type ShellState } from "./shell.ts";
 
@@ -9,7 +9,6 @@ export type SessionHost = {
   exit: () => void;
 };
 
-export type SessionState = ShellState;
 
 const BLUE = "\x1b[34m";
 const RED = "\x1b[31m";
@@ -21,7 +20,7 @@ export const BANNER = `${FAINT}Type help for the commands, ls to look around. ex
 
 const EXIT = /^\s*(exit|logout)(\s|$)/;
 
-export function createSession(state: SessionState, host: SessionHost) {
+export function createSession(state: ShellState, host: SessionHost) {
   const editor = new LineEditor(host.cols);
   let recall = -1;
   let draft = "";
@@ -35,7 +34,7 @@ export function createSession(state: SessionState, host: SessionHost) {
     const cwd = printable(state.cwd);
     const out = editor.begin(
       `${BLUE}${cwd}${RESET} ${FAINT}$${RESET} `,
-      Array.from(cwd).reduce((width, char) => width + cellWidth(char), 0) + 3,
+      graphemes(cwd).reduce((width, char) => width + cellWidth(char), 0) + 3,
     );
     host.write(out);
   };
@@ -44,7 +43,6 @@ export function createSession(state: SessionState, host: SessionHost) {
     const { line, out } = editor.commit();
     host.write(out);
     recall = -1;
-    draft = "";
 
     if (EXIT.test(line)) {
       state.history.push(line);
@@ -91,7 +89,7 @@ export function createSession(state: SessionState, host: SessionHost) {
     }
     if (recall === -1) draft = editor.line;
     recall = next;
-    host.write(editor.set(recall === -1 ? draft : history[recall]!));
+    host.write(editor.set(recall === -1 ? draft : history[recall]));
   };
 
   const press = (key: Key) => {
@@ -118,8 +116,6 @@ export function createSession(state: SessionState, host: SessionHost) {
       case "backspace":
         if (editor.empty) return exit();
         break;
-      case "escape":
-        return;
     }
     const out = editor.edit(key);
     if (out) host.write(out);

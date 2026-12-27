@@ -10,6 +10,11 @@ test("finds line, block and doc comments in TypeScript", () => {
   assert.deepEqual(texts(source, "ts"), ["/** doc */", "// trailing", "/* block */"]);
 });
 
+test("a // inside a JSDoc tag is part of the doc comment", () => {
+  const source = "/** @param x // hi */\nfunction f(x) {} // after\n";
+  assert.deepEqual(texts(source, "ts"), ["/** @param x // hi */", "// after"]);
+});
+
 test("leaves directives alone", () => {
   const source = [
     "/// <reference types=\"x\" />",
@@ -56,6 +61,7 @@ test("finds every Astro comment kind, including a frontmatter closed mid-line", 
 
 test("finds CSS, YAML and SQL comments outside strings", () => {
   assert.deepEqual(texts("a { content: '/* no */'; } /* yes */", "css"), ["/* yes */"]);
+  assert.deepEqual(texts("a { content: '\\'/* no */'; } /* yes */", "css"), ["/* yes */"]);
   assert.deepEqual(texts("a: 1 # yes\nb: '# no'\nc: x#y\n", "yaml"), ["# yes"]);
   assert.deepEqual(texts("-- yes\n--> statement-breakpoint\nSELECT 1;\n", "sql"), ["-- yes"]);
 });
@@ -159,6 +165,8 @@ test("YAML quotes, escapes and block scalars", () => {
 test("SQL block comments and quoted dashes", () => {
   assert.deepEqual(texts("/* leak */\nSELECT 1;\n", "sql"), ["/* leak */"]);
   assert.deepEqual(texts("INSERT INTO t VALUES ('a -- b');\n", "sql"), []);
+  assert.deepEqual(texts("INSERT INTO t VALUES ('it''s -- no');\n", "sql"), []);
+  assert.deepEqual(texts("INSERT INTO t VALUES ('C:\\');\n-- yes\n", "sql"), ["-- yes"]);
 });
 
 test("only real directives are exempt", () => {

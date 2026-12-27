@@ -6,4 +6,4 @@ Each folder in `file_visibility` (D1, `src/lib/db/schema.ts`) is `listed` (shown
 
 The upload.rcn.sh Worker reads the table by raw SQL rather than through drizzle, so renaming a column breaks the upload Worker as well as the site.
 
-The lookups in `shared/visibility.ts` test a prefix with `Object.hasOwn`, never the `in` operator: `in` sees prototype properties, so a folder named `constructor/` would match Object's and resolve to a bogus setting.
+The lookups in `shared/visibility.ts` test a prefix with `Object.hasOwn`, never the `in` operator: `in` sees prototype properties, so a rule on the object's prototype would count as a folder's own setting.

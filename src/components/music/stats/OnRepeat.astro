@@ -1,13 +1,9 @@
 ---
-import { getOnRepeat, type OnRepeat } from "@/lib/music-stats";
+import CoverThumb from "@/components/music/CoverThumb.astro";
+import { getOnRepeat, islandData } from "@/lib/music-stats";
 import { cover, plural } from "@/lib/music-stats-view";
 
-let data: OnRepeat | null = null;
-try {
-  data = await getOnRepeat();
-} catch (error) {
-  console.error("[music-stats] on repeat island failed", error);
-}
+const data = await islandData("[music-stats] on repeat", getOnRepeat());
 
 const peak = Math.max(1, ...(data?.tracks.flatMap((track) => track.daily) ?? []));
 const daysAgo = (index: number, length: number) => {
@@ -34,19 +30,8 @@ const daysAgo = (index: number, length: number) => {
         <ol class="divide-y divide-line-soft border-t border-line-soft">
           {data.tracks.map((track) => (
             <li class="grid grid-cols-[minmax(0,1fr)_4rem] items-center gap-x-3.5 gap-y-1.5 py-2.5 sm:flex">
-              <div class="row-mark group relative flex min-w-0 flex-1 items-center gap-3.5">
-                {track.image ? (
-                  <img
-                    src={cover(track.image, 64)}
-                    alt=""
-                    width={36}
-                    height={36}
-                    loading="lazy"
-                    class="h-9 w-9 shrink-0 rounded-xs bg-raised object-cover"
-                  />
-                ) : (
-                  <div class="h-9 w-9 shrink-0 rounded-xs bg-raised" />
-                )}
+              <div class="row-mark group flex min-w-0 flex-1 items-center gap-3.5">
+                <CoverThumb src={cover(track.image)} size={36} class="h-9 w-9" />
                 <span class="min-w-0 flex-1">
                   <a
                     href={`https://open.spotify.com/track/${track.track_id}`}
@@ -87,7 +72,7 @@ const daysAgo = (index: number, length: number) => {
               {data.albums.map((album) => (
                 <li class="card flex items-center gap-2.5 py-1.5 pr-3 pl-1.5">
                   {album.image && (
-                    <img src={cover(album.image, 64)} alt="" width={28} height={28} loading="lazy" class="h-7 w-7 rounded-xs object-cover" />
+                    <img src={cover(album.image)} alt="" width={28} height={28} loading="lazy" class="h-7 w-7 rounded-xs object-cover" />
                   )}
                   <span class="min-w-0">
                     <span class="block max-w-[14rem] truncate text-[12.5px] text-ink">{album.name}</span>

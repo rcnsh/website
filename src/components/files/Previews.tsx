@@ -88,15 +88,17 @@ export function ImagePreview({ entry, base }: { entry: Entry; base: string }) {
 
 type TextState = { lines: string[] } | "loading" | "binary" | "failed";
 
+const TEXT_TIMEOUT_MS = 10_000;
+
 async function readHead(url: string, signal: AbortSignal): Promise<Uint8Array> {
   const response = await fetch(url, {
     headers: { Range: `bytes=0-${TEXT_PREVIEW_BYTES - 1}` },
-    signal,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(TEXT_TIMEOUT_MS)]),
   });
   if (!response.ok || !response.body) throw new Error(`head ${response.status}`);
 
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   let length = 0;
   while (length < TEXT_PREVIEW_BYTES) {
     const { value, done } = await reader.read();
@@ -106,15 +108,7 @@ async function readHead(url: string, signal: AbortSignal): Promise<Uint8Array> {
   }
   void reader.cancel().catch(() => {});
 
-  const bytes = new Uint8Array(Math.min(length, TEXT_PREVIEW_BYTES));
-  let offset = 0;
-  for (const chunk of chunks) {
-    const take = Math.min(chunk.byteLength, bytes.byteLength - offset);
-    bytes.set(chunk.subarray(0, take), offset);
-    offset += take;
-    if (offset >= bytes.byteLength) break;
-  }
-  return bytes;
+  return new Uint8Array(await new Blob(chunks).arrayBuffer()).subarray(0, TEXT_PREVIEW_BYTES);
 }
 
 export function TextPreview({ entry, base }: { entry: Entry; base: string }) {
@@ -123,7 +117,6 @@ export function TextPreview({ entry, base }: { entry: Entry; base: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), 10_000);
     setState("loading");
     readHead(url, controller.signal)
       .then((bytes) => {
@@ -132,15 +125,9 @@ export function TextPreview({ entry, base }: { entry: Entry; base: string }) {
         setState(lines ? { lines } : "binary");
       })
       .catch(() => {
-        if (!controller.signal.aborted || controller.signal.reason?.name === "TimeoutError") {
-          setState("failed");
-        }
-      })
-      .finally(() => clearTimeout(timer));
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
+        if (!controller.signal.aborted) setState("failed");
+      });
+    return () => controller.abort();
   }, [url, entry.size]);
 
   const rows: [string, string][] = [
@@ -198,7 +185,7 @@ async function cardArt(key: string, base: string): Promise<CardArt> {
   const kind = fileKind(key);
 
   if (kind === "video") {
-    const stored = meta.thumbs?.poster ? thumbUrl(base, key, "poster.webp") : null;
+    const stored = meta.thumbs.poster ? thumbUrl(base, key, "poster.webp", meta.uploaded) : null;
     if (stored) return { src: stored, duration };
     if (!meta.video) return { duration };
     return artQueue(async () => {
@@ -215,10 +202,10 @@ async function cardArt(key: string, base: string): Promise<CardArt> {
     });
   }
 
-  const peaksUrl = meta.thumbs?.peaks ? thumbUrl(base, key, "peaks.json") : null;
+  const peaksUrl = meta.thumbs.peaks ? thumbUrl(base, key, "peaks.json", meta.uploaded) : null;
   if (peaksUrl) {
     const sidecar = parsePeaksSidecar(await fetchJson(peaksUrl).catch(() => null));
-    if (sidecar) return { peaks: dequantizePeaks(sidecar.peaks), duration };
+    if (sidecar) return { peaks: dequantizePeaks(sidecar.peaks), duration: duration ?? sidecar.duration };
   }
   if (!meta.tags.coverArt) return { duration };
   return artQueue(async () => {
@@ -281,9 +268,7 @@ export function CardThumb({ entry, base }: { entry: Entry; base: string }) {
       .then((a) => live && setArt(a))
       .catch((error) => {
         if (live) setArt({});
-        if (error instanceof Error && error.name !== "InputDisposedError") {
-          console.warn("[files] no card art for", entry.key, error);
-        }
+        console.warn("[files] no card art for", entry.key, error);
       });
     return () => {
       live = false;

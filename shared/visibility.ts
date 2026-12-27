@@ -2,7 +2,7 @@ import { isHiddenKey, objectKey, THUMBS_PREFIX } from "./bucket-keys.ts";
 
 export type Visibility = "listed" | "unlisted" | "private";
 
-export const VISIBILITIES: readonly Visibility[] = ["listed", "unlisted", "private"];
+const VISIBILITIES: readonly Visibility[] = ["listed", "unlisted", "private"];
 
 export type VisibilityRules = Record<string, Visibility>;
 
@@ -12,7 +12,7 @@ export function isVisibility(value: unknown): value is Visibility {
   return typeof value === "string" && (VISIBILITIES as readonly string[]).includes(value);
 }
 
-export function parseRules(rows: Iterable<{ prefix: string; visibility: string }>): VisibilityRules {
+export function parseRules(rows: Iterable<RuleRow>): VisibilityRules {
   const rules: VisibilityRules = {};
   for (const { prefix, visibility } of rows) {
     rules[prefix] = isVisibility(visibility) ? visibility : "private";
@@ -24,27 +24,22 @@ export function prefixOf(key: string): string {
   return key.slice(0, key.lastIndexOf("/") + 1);
 }
 
-function parentFolder(prefix: string): string {
+export function parentFolder(prefix: string): string {
   return prefixOf(prefix.slice(0, -1));
 }
 
+function nearestRule(rules: VisibilityRules, prefix: string): string {
+  while (prefix !== "" && !Object.hasOwn(rules, prefix)) prefix = parentFolder(prefix);
+  return prefix;
+}
+
 export function visibilityOf(rules: VisibilityRules, path: string): Visibility {
-  let prefix = path === "" || path.endsWith("/") ? path : prefixOf(path);
-  for (;;) {
-    if (Object.hasOwn(rules, prefix)) return rules[prefix];
-    if (prefix === "") return DEFAULT_VISIBILITY;
-    prefix = parentFolder(prefix);
-  }
+  const prefix = nearestRule(rules, prefixOf(path));
+  return Object.hasOwn(rules, prefix) ? rules[prefix] : DEFAULT_VISIBILITY;
 }
 
 export function inheritedFrom(rules: VisibilityRules, prefix: string): string | null {
-  if (Object.hasOwn(rules, prefix)) return null;
-  let at = prefix;
-  while (at !== "") {
-    at = parentFolder(at);
-    if (Object.hasOwn(rules, at)) return at;
-  }
-  return "";
+  return Object.hasOwn(rules, prefix) ? null : nearestRule(rules, prefix);
 }
 
 export function accessSubject(key: string): string | null {

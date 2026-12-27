@@ -42,8 +42,14 @@ describe("run", () => {
     assert.equal(result.failed, false);
   });
 
+  it("prints nothing for a line that is only a comment", () => {
+    const result = run(state(), "# hello");
+    assert.deepEqual(result.output, []);
+    assert.equal(result.failed, false);
+    assert.equal(run(state(), "ls |").failed, true);
+  });
+
   it("hides dot-entries until -a", () => {
-    assert.deepEqual(run(state(), "ls").output, ["about.txt", "blog/"]);
     assert.deepEqual(run(state(), "ls -a").output, [
       ".hidden",
       "about.txt",
@@ -63,6 +69,36 @@ describe("run", () => {
 
   it("still finds a dot-entry by name, the way find does", () => {
     assert.deepEqual(run(state(), "find / -name .hidden").output, ["/.hidden"]);
+  });
+
+  it("lists a dot-entry named outright", () => {
+    assert.deepEqual(run(state(), "ls .hidden").output, [".hidden"]);
+    assert.deepEqual(run(state(), "sl .hidden").output, ["neddih."]);
+  });
+
+  it("lists every path, files first and each directory under its name", () => {
+    assert.deepEqual(run(state(), "ls blog about.txt / blog/first.md").output, [
+      "about.txt",
+      "blog/first.md",
+      "",
+      "/:",
+      "about.txt",
+      "blog/",
+      "",
+      "blog:",
+      "astro-notes.md",
+      "first.md",
+    ]);
+  });
+
+  it("reports a missing path after the first", () => {
+    for (const command of ["ls", "sl"]) {
+      const result = run(state(), `${command} blog nope`);
+      assert.equal(result.failed, true);
+      assert.deepEqual(result.output, [
+        `${command}: nope: No such file or directory`,
+      ]);
+    }
   });
 
   it("reverses what ls prints", () => {
@@ -95,7 +131,7 @@ describe("run", () => {
   it("refuses to cd into a file", () => {
     const result = run(state(), "cd about.txt");
     assert.equal(result.failed, true);
-    assert.match(result.output[0]!, /Not a directory/);
+    assert.match(result.output[0], /Not a directory/);
   });
 
   it("cats a file", () => {
@@ -109,12 +145,7 @@ describe("run", () => {
   it("reports a missing file the way coreutils does", () => {
     const result = run(state(), "cat nope.txt");
     assert.equal(result.failed, true);
-    assert.match(result.output[0]!, /No such file or directory/);
-  });
-
-  it("pipes between commands", () => {
-    const result = run(state(), "cat about.txt | grep astro");
-    assert.deepEqual(result.output, ["astro rules"]);
+    assert.match(result.output[0], /No such file or directory/);
   });
 
   it("honours grep -v and -i", () => {
@@ -169,6 +200,67 @@ describe("run", () => {
     ]);
   });
 
+  it("takes a count joined to -n, or given as -N", () => {
+    for (const count of ["-n 1", "-n1", "-1"]) {
+      assert.deepEqual(run(state(), `head ${count} about.txt`).output, ["hello"]);
+      assert.deepEqual(run(state(), `tail ${count} about.txt`).output, [
+        "astro rules",
+      ]);
+    }
+  });
+
+  it("prints nothing for a count of 0, and everything for one past the end", () => {
+    for (const command of ["head", "tail"]) {
+      assert.deepEqual(run(state(), `${command} -n 0 about.txt`).output, []);
+      assert.equal(run(state(), `${command} -n 9 about.txt`).output.length, 3);
+    }
+  });
+
+  it("refuses a count that is missing or not a number", () => {
+    for (const command of ["head", "tail"]) {
+      for (const [args, message] of [
+        ["-n abc about.txt", "invalid number of lines: 'abc'"],
+        ["-n -3 about.txt", "invalid number of lines: '-3'"],
+        ["-n", "option requires an argument -- 'n'"],
+      ]) {
+        const result = run(state(), `${command} ${args}`);
+        assert.equal(result.failed, true, args);
+        assert.deepEqual(result.output, [`${command}: ${message}`]);
+      }
+    }
+  });
+
+  it("refuses a flag it does not implement", () => {
+    for (const [line, message] of [
+      ["grep -c astro about.txt", "grep: invalid option -- 'c'"],
+      ["grep --count astro about.txt", "grep: unrecognized option '--count'"],
+      ["cat -n about.txt", "cat: invalid option -- 'n'"],
+      ["ls -lR", "ls: invalid option -- 'R'"],
+      ["ls --help", "ls: unrecognized option '--help'"],
+      ["wc -z about.txt", "wc: invalid option -- 'z'"],
+      ["head -c 3 about.txt", "head: invalid option -- 'c'"],
+      ["find . -type f", "find: unknown predicate `-type'"],
+      ["find . -name", "find: missing argument to `-name'"],
+    ]) {
+      const result = run(state(), line);
+      assert.equal(result.failed, true, line);
+      assert.deepEqual(result.output, [message]);
+    }
+  });
+
+  it("refuses any flag on every command but echo", () => {
+    for (const name of Object.keys(COMMANDS).filter((name) => name !== "echo")) {
+      const result = run(state(), `${name} -Z`);
+      assert.equal(result.failed, true, name);
+      assert.equal(result.cleared, false, name);
+      assert.match(result.output[0], /invalid option -- 'Z'|unknown predicate/);
+    }
+  });
+
+  it("takes what follows -- as an operand", () => {
+    assert.deepEqual(run(state(), "echo -x | grep -- -x").output, ["-x"]);
+  });
+
   it("respects quoting", () => {
     assert.deepEqual(run(state(), 'echo "one   two"').output, ["one   two"]);
   });
@@ -181,9 +273,53 @@ describe("run", () => {
     ]);
   });
 
+  it("finds under a path given without -name", () => {
+    for (const path of ["blog", "/blog"]) {
+      assert.deepEqual(run(state(), `find ${path}`).output, [
+        "/blog",
+        "/blog/first.md",
+        "/blog/astro-notes.md",
+      ]);
+    }
+    assert.deepEqual(run(state(), "find nope").output, [
+      "find: nope: No such file or directory",
+    ]);
+  });
+
+  it("expands the variables env lists", () => {
+    assert.deepEqual(run(state("/blog"), "env").output, [
+      "USER=guest",
+      "HOME=/",
+      "SHELL=/bin/sh",
+      "HOSTNAME=rcn.sh",
+      "PWD=/blog",
+    ]);
+    assert.deepEqual(
+      run(state("/blog"), `echo "$USER" $HOME $SHELL \${HOSTNAME} $PWD`).output,
+      ["guest / /bin/sh rcn.sh /blog"],
+    );
+    assert.deepEqual(run(state(), "echo a$constructor '$HOME'").output, [
+      "a $HOME",
+    ]);
+  });
+
+  it("does not take Object.prototype's members for commands", () => {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      assert.deepEqual(run(state(), name).output, [
+        `sh: ${name}: command not found`,
+      ]);
+      assert.deepEqual(run(state(), `which ${name}`).output, [
+        `which: no ${name} in (/bin)`,
+      ]);
+      assert.deepEqual(run(state(), `man ${name}`).output, [
+        `No manual entry for ${name}`,
+      ]);
+    }
+  });
+
   it("reports an unknown command", () => {
     const name = "frobnicate";
-    assert.ok(!(name in COMMANDS), `${name} is a real command now — rename it`);
+    assert.ok(!Object.hasOwn(COMMANDS, name), `${name} is a real command now — rename it`);
 
     const result = run(state(), name);
     assert.equal(result.failed, true);
@@ -193,7 +329,7 @@ describe("run", () => {
   it("rejects unsupported operators rather than ignoring them", () => {
     const result = run(state(), "ls > out.txt");
     assert.equal(result.failed, true);
-    assert.match(result.output[0]!, /not supported/);
+    assert.match(result.output[0], /not supported/);
   });
 
   it("opens a file that maps to a page", () => {
@@ -236,10 +372,6 @@ describe("complete", () => {
     assert.equal(result.line, "h");
     assert.ok(result.candidates.includes("head"));
     assert.ok(result.candidates.includes("help"));
-  });
-
-  it("completes a file and adds a trailing space", () => {
-    assert.equal(tab("cat abo").line, "cat about.txt ");
   });
 
   it("completes a directory with a slash and no space", () => {

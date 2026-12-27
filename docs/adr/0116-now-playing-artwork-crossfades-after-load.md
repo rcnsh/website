@@ -4,4 +4,4 @@
 
 Covers get an inset 1px `rgba(255,255,255,0.06)` hairline, since a dark sleeve otherwise has no visible edge against the tile.
 
-The widget also publishes its current cover, title and live state to the lattice field through `lattice-source.ts`, which draws the card's cover (CLAUDE.md, Lattice field).
+The widget also publishes its current cover image to the lattice field through `lattice-source.ts`, which draws the card's cover (CLAUDE.md, Lattice field).

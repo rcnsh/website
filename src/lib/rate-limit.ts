@@ -1,7 +1,7 @@
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export function nextAllowedAt(
-  lastPostedAt: Date | null | undefined,
+  lastPostedAt: Date | null,
   now: Date = new Date(),
 ): Date | null {
   if (!lastPostedAt) return null;

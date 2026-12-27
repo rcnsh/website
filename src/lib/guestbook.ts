@@ -10,15 +10,12 @@ import {
   STATS_KEY,
 } from "./guestbook-cache.ts";
 
-export { type Cursor, decodeCursor, encodeCursor } from "./guestbook-cache.ts";
-
-export const PAGE_SIZE = 25;
+const PAGE_SIZE = 25;
 
 export type GuestbookEntry = {
   id: number;
   githubId: number;
   username: string;
-  displayName: string | null;
   avatarUrl: string | null;
   message: string;
   createdAt: number;
@@ -40,7 +37,6 @@ function toEntry(row: typeof schema.guestbook.$inferSelect): GuestbookEntry {
     id: row.id,
     githubId: row.githubId,
     username: row.username,
-    displayName: row.displayName,
     avatarUrl: row.avatarUrl,
     message: row.message,
     createdAt: Math.floor(row.createdAt.getTime() / 1000),
@@ -95,19 +91,10 @@ export async function getStats(): Promise<GuestbookStats> {
       .groupBy(schema.guestbook.country);
 
     const stats: GuestbookStats = { total: 0, counts: {}, unplaced: 0 };
-    const placed: Record<string, number> = {};
 
-    for (const row of rows) {
-      stats.total += row.n;
-      if (row.country && row.country !== "T1" && /^[A-Z]{2}$/.test(row.country)) {
-        placed[row.country] = (placed[row.country] ?? 0) + row.n;
-      } else {
-        stats.unplaced += row.n;
-      }
-    }
-
-    for (const [country, n] of Object.entries(placed)) {
-      if (n >= MIN_COUNTRY_COUNT) {
+    for (const { country, n } of rows) {
+      stats.total += n;
+      if (country && n >= MIN_COUNTRY_COUNT) {
         stats.counts[country] = n;
       } else {
         stats.unplaced += n;

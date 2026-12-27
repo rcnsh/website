@@ -7,7 +7,7 @@ export type RangeBucket = {
   ): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
 };
 
-export const READ_BUDGET = { reads: 48, bytes: 24 * 1024 * 1024 };
+const READ_BUDGET = { reads: 48, bytes: 24 * 1024 * 1024 };
 
 export class ReadBudgetExceeded extends Error {
   constructor(what: string) {
@@ -16,23 +16,22 @@ export class ReadBudgetExceeded extends Error {
   }
 }
 
-export type ReadStats = { reads: number; bytes: number };
-
 export function bucketSource(
   bucket: RangeBucket,
   key: string,
   size: number,
-  stats: ReadStats = { reads: 0, bytes: 0 },
   budget = READ_BUDGET,
 ): CustomSource {
+  let reads = 0;
+  let bytesRead = 0;
   return new CustomSource({
     getSize: () => size,
     read: async (start, end) => {
       const length = end - start;
-      stats.reads += 1;
-      stats.bytes += length;
-      if (stats.reads > budget.reads) throw new ReadBudgetExceeded("reads");
-      if (stats.bytes > budget.bytes) throw new ReadBudgetExceeded("bytes");
+      reads += 1;
+      bytesRead += length;
+      if (reads > budget.reads) throw new ReadBudgetExceeded("reads");
+      if (bytesRead > budget.bytes) throw new ReadBudgetExceeded("bytes");
 
       const object = await bucket.get(key, { range: { offset: start, length } });
       if (!object) throw new Error(`R2 object ${key} disappeared mid-read`);
@@ -53,7 +52,6 @@ export type MediaMeta =
   | {
       supported: true;
       container: string;
-      mimeType: string;
       duration: number | null;
       video: {
         codec: string | null;
@@ -78,10 +76,7 @@ export type MediaMeta =
 
 const FRAME_RATE_PACKETS = 90;
 
-function roundTo(value: number, places: number): number {
-  const scale = 10 ** places;
-  return Math.round(value * scale) / scale;
-}
+const toThousandths = (value: number) => Math.round(value * 1000) / 1000;
 
 export async function readMediaMeta(source: CustomSource): Promise<MediaMeta> {
   const input = new Input({ source, formats: ALL_FORMATS });
@@ -104,11 +99,12 @@ export async function readMediaMeta(source: CustomSource): Promise<MediaMeta> {
           rotation: await videoTrack.getRotation(),
           frameRate: await videoTrack
             .computeFrameRateMetrics({ targetPacketCount: FRAME_RATE_PACKETS })
-            .then(({ bestGuessFrameRate }) =>
-              Number.isFinite(bestGuessFrameRate) && bestGuessFrameRate > 0
-                ? roundTo(bestGuessFrameRate, 3)
-                : null,
-            ),
+            .then(({ bestGuessFrameRate, underlyingFrameRate, frameRateIsConstant }) => {
+              const unmeasured = underlyingFrameRate === null && frameRateIsConstant;
+              return !unmeasured && Number.isFinite(bestGuessFrameRate) && bestGuessFrameRate > 0
+                ? toThousandths(bestGuessFrameRate)
+                : null;
+            }),
         }
       : null;
 
@@ -128,8 +124,7 @@ export async function readMediaMeta(source: CustomSource): Promise<MediaMeta> {
     return {
       supported: true,
       container: format.name,
-      mimeType: await input.getMimeType(),
-      duration: duration === null ? null : roundTo(duration, 3),
+      duration: duration === null ? null : toThousandths(duration),
       video,
       audio,
       tags: {

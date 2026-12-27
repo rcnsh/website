@@ -4,7 +4,6 @@ import { type Visibility, type VisibilityRules, visibilityOf } from "../../share
 
 export type FilesView = {
   listing(prefix: string): R2Listing | undefined;
-  loading(prefix: string): boolean;
   failed(prefix: string): boolean;
   rootError: boolean;
   stats: Record<string, FolderStat> | null;
@@ -99,7 +98,6 @@ export function createFilesSource(options: FilesSourceOptions): FilesSource {
     const rules = s.rules;
     return {
       listing: (prefix) => s.listings[prefix],
-      loading: (prefix) => s.loading.has(prefix),
       failed: (prefix) => s.failed.has(prefix),
       rootError: s.rootError,
       stats: complete ? statsOf(s.listings) : null,
@@ -113,9 +111,9 @@ export function createFilesSource(options: FilesSourceOptions): FilesSource {
         return visibility === "listed" ? null : visibility;
       },
       locate: (prefix, file) => {
-        if (!complete) return { prefix, file };
-        if (file && s.listings[`${file}/`]) return { prefix: `${file}/`, file: null };
-        return s.listings[prefix] ? { prefix, file } : null;
+        const parent = s.listings[prefix];
+        if (file && parent?.folders.includes(file.slice(prefix.length))) return { prefix: `${file}/`, file: null };
+        return parent || !complete ? { prefix, file } : null;
       },
     };
   };

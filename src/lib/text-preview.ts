@@ -1,6 +1,6 @@
 export const TEXT_PREVIEW_BYTES = 8 * 1024;
 
-export const TEXT_PREVIEW_LINES = 20;
+const TEXT_PREVIEW_LINES = 20;
 
 const MAX_LINE_CHARS = 240;
 
@@ -18,15 +18,10 @@ export function isTextPreviewable(name: string): boolean {
   return TEXT_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
 }
 
-export function firstLines(
-  bytes: Uint8Array,
-  truncated: boolean,
-  max = TEXT_PREVIEW_LINES,
-): string[] | null {
+export function firstLines(bytes: Uint8Array, truncated: boolean): string[] | null {
   if (bytes.includes(0)) return null;
 
-  let text = new TextDecoder("utf-8").decode(bytes);
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  const text = new TextDecoder("utf-8").decode(bytes);
 
   const replaced = text.match(/�/g)?.length ?? 0;
   if (replaced > 8 && replaced > text.length / 50) return null;
@@ -36,7 +31,7 @@ export function firstLines(
   while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
 
   return lines
-    .slice(0, max)
+    .slice(0, TEXT_PREVIEW_LINES)
     .map((line) =>
       (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line).replace(/\t/g, "  "),
     );

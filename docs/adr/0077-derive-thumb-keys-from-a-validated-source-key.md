@@ -4,4 +4,4 @@
 
 Because targets are derived from it, `isVisibleKey` accepts only keys naming a visible object: valid under `objectKey`, no leading slash, no empty or hidden segments, no control characters, and within `MAX_SOURCE_KEY_BYTES`. Anything weaker could write outside `.thumbs/` or thumb hidden objects. `MAX_SOURCE_KEY_BYTES` is 1024 minus `THUMBS_PREFIX`, `.strip.webp` and 8 bytes, so any source key that passes still fits R2's 1024-byte key limit once prefixed and suffixed. The longest suffix is `.poster.webp`, one byte longer than `.strip.webp`; the 8-byte slack covers it.
 
-Thumb kinds are matched against key suffixes longest first (`src/lib/media.ts`), because a shorter kind could otherwise match the tail of a longer one. `thumbSet` reports `strip` only when `strip.webp` and `strip.json` are both present, because the sheet cannot be cut up without its sidecar.
+Thumb kinds are matched against key suffixes with their leading dot (`src/lib/media.ts`), so at most one can match. `thumbSet` reports `strip` only when `strip.webp` and `strip.json` are both present, because the sheet cannot be cut up without its sidecar.

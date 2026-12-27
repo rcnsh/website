@@ -1,15 +1,5 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "files": {
-    "includes": [
-      "src/**",
-      "shared/**",
-      "*.ts",
-      "*.json",
-      "!worker-configuration.d.ts",
-      "!.astro"
-    ]
-  },
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "linter": {
     "enabled": true,
@@ -24,17 +14,5 @@
     }
   },
   "assist": { "actions": { "source": { "organizeImports": "off" } } },
-  "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 84
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "double",
-      "trailingCommas": "all",
-      "semicolons": "always"
-    }
-  }
+  "formatter": { "enabled": false }
 }

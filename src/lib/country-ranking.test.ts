@@ -25,8 +25,4 @@ describe("country ranking", () => {
     assert.deepEqual(top.map((c) => c.code), ["A1", "B1"]);
     assert.deepEqual(rest.map((c) => c.code), ["C1", "D1"]);
   });
-
-  test("zero counts are dropped", () => {
-    assert.deepEqual(rankCountries({ GB: 0, US: 3 }).top.map((c) => c.code), ["US"]);
-  });
 });

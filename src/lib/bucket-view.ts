@@ -1,5 +1,5 @@
 import { hiddenTotals, type HiddenTotals } from "./bucket-totals.ts";
-import { kindTotals } from "./files-nav.ts";
+import { collator, kindTotals } from "./files-nav.ts";
 import type { R2File, R2Listing, R2Tree } from "./r2";
 import { listedListing, listedTree } from "./visible-tree.ts";
 import { folderPrefix, isHidden, isHiddenKey } from "../../shared/bucket-keys.ts";
@@ -24,7 +24,7 @@ export type BucketDeps = {
   rules: () => Promise<VisibilityRules>;
 };
 
-export type Reader = boolean | (() => Promise<boolean>);
+type Reader = boolean | (() => Promise<boolean>);
 
 export type PublicSummary = {
   tree: R2Tree | null;
@@ -37,9 +37,13 @@ const FULL_TREE_MAX_OBJECTS = 5000;
 
 const SEARCH_LIMIT = 100;
 
-const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const MAX_QUERY = 64;
 
 const EMPTY: R2Listing = { folders: [], files: [] };
+
+export function searchQuery(raw: string | null): string {
+  return (raw ?? "").trim().slice(0, MAX_QUERY).replace(/[\uD800-\uDBFF]$/, "");
+}
 
 function toEpochSeconds(date: Date): number {
   return Math.floor(date.getTime() / 1000);
@@ -85,9 +89,7 @@ export function createBucket({ list, cacheTree, rules }: BucketDeps) {
 
   async function listWholeTree(): Promise<R2Tree | null> {
     const tree: R2Tree = { "": { folders: [], files: [] } };
-    const ensure = (prefix: string): R2Listing => (tree[prefix] ??= { folders: [], files: [] });
 
-    const seenFolders = new Set<string>();
     let count = 0;
     let cursor: string | undefined;
 
@@ -107,14 +109,14 @@ export function createBucket({ list, cacheTree, rules }: BucketDeps) {
         let prefix = "";
         for (const segment of segments) {
           const childPrefix = `${prefix}${segment}/`;
-          if (!seenFolders.has(childPrefix)) {
-            seenFolders.add(childPrefix);
-            ensure(prefix).folders.push(segment);
+          if (!tree[childPrefix]) {
+            tree[childPrefix] = { folders: [], files: [] };
+            tree[prefix].folders.push(segment);
           }
           prefix = childPrefix;
         }
 
-        ensure(prefix).files.push([fileName, object.size, toEpochSeconds(object.uploaded)]);
+        tree[prefix].files.push([fileName, object.size, toEpochSeconds(object.uploaded)]);
       }
 
       if (!result.truncated) {
@@ -161,7 +163,6 @@ export function createBucket({ list, cacheTree, rules }: BucketDeps) {
 
   async function searchKeys(query: string, include: (key: string) => boolean): Promise<R2File[]> {
     const needle = query.trim().toLowerCase();
-    if (!needle) return [];
 
     const tree = await fullTree();
     if (!tree) return scan(needle, include);
@@ -220,7 +221,7 @@ export function createBucket({ list, cacheTree, rules }: BucketDeps) {
       return { tree: null, root: listedListing("", await listDirectory(""), current), hidden: null, ownerSlots: 0 };
     }
     const tree = listedTree(full, current);
-    return { tree, root: tree[""] ?? null, hidden: hiddenTotals(full, tree), ownerSlots: kindTotals(full).length };
+    return { tree, root: tree[""], hidden: hiddenTotals(full, tree), ownerSlots: kindTotals(full).length };
   }
 
   async function version(): Promise<string> {
@@ -229,5 +230,3 @@ export function createBucket({ list, cacheTree, rules }: BucketDeps) {
 
   return { view, publicSummary, version };
 }
-
-export type BucketView = ReturnType<ReturnType<typeof createBucket>["view"]>;

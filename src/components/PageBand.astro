@@ -1,0 +1,21 @@
+---
+import Breadcrumb from "@/components/Breadcrumb.astro";
+
+interface Props {
+  title: string;
+  current: string;
+  lattice: string;
+  rise?: boolean;
+}
+
+const { title, current, lattice, rise = true } = Astro.props;
+---
+
+<section data-lattice={lattice} class:list={["page-band", { "animate-rise": rise }]} aria-labelledby="page-title">
+  <Breadcrumb current={current}>
+    <slot name="crumbs" />
+    <slot name="after" slot="after" />
+  </Breadcrumb>
+  <h1 id="page-title" class="display-face mt-5 text-ink sm:mt-[26px]">{title}</h1>
+  <slot />
+</section>

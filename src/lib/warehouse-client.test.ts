@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { lastPlayed, nowPlaying, recentPlays, top } from "./spotify-reads.ts";
-import { createWarehouse, WarehouseNotConfigured, WarehouseShapeError } from "./warehouse-client.ts";
+import { createWarehouse, WarehouseShapeError } from "./warehouse-client.ts";
 
 const ENV = {
   MUSIC_WAREHOUSE_URL: "https://warehouse.example/",
@@ -52,25 +52,18 @@ describe("warehouse client", () => {
     await assert.rejects(client.read(recentPlays(5)), /re-authorisation/);
   });
 
-  test("a read sends the read token", async () => {
+  test("a read asks the base URL, less its trailing slash, with the read token", async () => {
     const { client, requests } = fake({ plays: [] });
     await client.read(recentPlays(5));
     assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, "https://warehouse.example/api/plays?limit=5");
     assert.equal(auth(requests[0].init), "Bearer read-token");
   });
 
   test("a read without the token refuses before any request", async () => {
     const { client, requests } = fake({}, { env: { ...ENV, MUSIC_WAREHOUSE_TOKEN: "" } });
-    await assert.rejects(client.read(recentPlays(5)), WarehouseNotConfigured);
+    await assert.rejects(client.read(recentPlays(5)), /not configured/);
     assert.equal(requests.length, 0);
-  });
-
-  test("a trailing slash on the base URL is dropped", async () => {
-    for (const base of ["https://warehouse.example/", "https://warehouse.example"]) {
-      const { client, requests } = fake({ plays: [] }, { env: { ...ENV, MUSIC_WAREHOUSE_URL: base } });
-      await client.read(recentPlays(5));
-      assert.equal(requests[0].url, "https://warehouse.example/api/plays?limit=5");
-    }
   });
 
   test("cache keys are namespaced under warehouse:", async () => {
@@ -92,7 +85,7 @@ describe("recent plays", () => {
       ["An Album", "An Artist", null, null],
     );
     assert.ok(!JSON.stringify(plays).includes("Secret Mix"));
-    assert.deepEqual(cacheKeys, ["warehouse:recent:v5:4"]);
+    assert.deepEqual(cacheKeys, ["warehouse:recent:v6:4"]);
   });
 
   test("each play links to its track", async () => {
@@ -111,9 +104,19 @@ describe("live reads", () => {
     assert.equal(playing.progressMs, 5);
   });
 
-  test("last played reads a local file, which has no Spotify id or link", async () => {
+  const local = { id: null, name: "Local", external_urls: {}, artists: [{ name: "A", external_urls: {} }] };
+
+  test("now playing reads a local file, which has no Spotify id or link", async () => {
+    const { client } = fake({ item: { is_playing: true, progress_ms: 1, item: local } });
+    const playing = await client.read(nowPlaying());
+    assert.ok(playing.isPlaying);
+    assert.equal(playing.title, "Local");
+    assert.equal(playing.url, null);
+  });
+
+  test("last played reads a local file", async () => {
     const played_at = "2026-01-01T00:00:00.000Z";
-    const { client } = fake({ items: [{ played_at, track: { id: null, name: "Local" } }] });
+    const { client } = fake({ items: [{ played_at, track: local }] });
     const last = await client.read(lastPlayed());
     assert.equal(last?.title, "Local");
     assert.equal(last?.url, null);

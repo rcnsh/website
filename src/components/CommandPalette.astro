@@ -108,10 +108,6 @@ const items = [...nav, ...externalLinks].map((item) => ({
     padding: 1px 5px;
   }
 
-  [data-palette-item][hidden] {
-    display: none;
-  }
-
   [data-palette-item][data-active] {
     background: var(--color-raised);
     color: var(--color-ink);
@@ -138,14 +134,9 @@ const items = [...nav, ...externalLinks].map((item) => ({
     --term-bg: var(--color-base);
     --term-cursor: var(--color-brand);
     --term-selection-bg: color-mix(in oklab, var(--color-brand) 35%, transparent);
-    --term-color-0: var(--color-base);
-    --term-color-1: #f87171;
+    --term-color-1: var(--color-bad);
     --term-color-4: var(--color-brand);
-    --term-color-7: var(--color-ink-dim);
     --term-color-8: var(--color-ink-faint);
-    --term-color-9: #f87171;
-    --term-color-12: var(--color-brand-alt);
-    --term-color-15: var(--color-ink);
     --term-font-family: var(--font-mono);
     --term-font-size: 12px;
     --term-line-height: 1.65;
@@ -161,21 +152,19 @@ const items = [...nav, ...externalLinks].map((item) => ({
   import { closeOnOtherOverlay, overlayOpened } from "@/lib/overlays";
   import { onPage } from "@/lib/page-lifecycle";
   import type { PaletteTerminal } from "@/lib/palette-terminal";
-  import type { SessionState } from "@/lib/shell-session";
+  import type { ShellState } from "@/lib/shell";
 
-  let shellLoad: Promise<SessionState> | null = null;
+  let shellLoad: Promise<ShellState> | null = null;
   let bannerShown = false;
 
-  async function loadShellState(): Promise<SessionState> {
+  async function loadShellState(): Promise<ShellState> {
     const response = await fetch("/shell-fs.json");
     if (!response.ok) throw new Error(`shell-fs.json responded ${response.status}`);
-    const root = (await response.json()) as SessionState["root"];
+    const root = (await response.json()) as ShellState["root"];
     return { root, cwd: "/", history: [] };
   }
 
   function setupPalette(signal: AbortSignal) {
-    document.body.style.overflow = "";
-
     const palette = document.querySelector<HTMLElement>("[data-palette]");
     if (!palette) return;
 
@@ -184,15 +173,15 @@ const items = [...nav, ...externalLinks].map((item) => ({
     const empty = palette.querySelector<HTMLElement>("[data-palette-empty]");
     const echo = palette.querySelector<HTMLElement>("[data-palette-query]");
     const backdrop = palette.querySelector<HTMLElement>("[data-palette-backdrop]");
+    const shellPane = palette.querySelector<HTMLElement>("[data-palette-shell]");
+    const termHost = palette.querySelector<HTMLElement>("[data-palette-term]");
+    const shellError = palette.querySelector<HTMLElement>("[data-palette-shell-error]");
     if (!input || !list || !empty || !echo || !backdrop) return;
+    if (!shellPane || !termHost || !shellError) return;
 
     const rows = Array.from(
       list.querySelectorAll<HTMLAnchorElement>("[data-palette-item]"),
     );
-
-    const shellPane = palette.querySelector<HTMLElement>("[data-palette-shell]");
-    const termHost = palette.querySelector<HTMLElement>("[data-palette-term]");
-    const shellError = palette.querySelector<HTMLElement>("[data-palette-shell-error]");
 
     let terminal: PaletteTerminal | null = null;
     let loading = false;
@@ -202,7 +191,7 @@ const items = [...nav, ...externalLinks].map((item) => ({
     let visible = rows;
     let active = 0;
     let open = false;
-    let previousOverflow = "";
+    let returnTo: Element | null = null;
 
     const score = (row: HTMLAnchorElement, query: string): number | null => {
       if (!query) return 0;
@@ -260,24 +249,29 @@ const items = [...nav, ...externalLinks].map((item) => ({
       if (next === open) return;
       open = next;
 
+      const focused = document.activeElement;
       palette.toggleAttribute("data-open", next);
       palette.toggleAttribute("inert", !next);
 
       if (next) {
         overlayOpened("palette");
-        previousOverflow = document.body.style.overflow;
+        returnTo = focused;
         document.body.style.overflow = "hidden";
         requestAnimationFrame(() => input.focus());
       } else {
-        document.body.style.overflow = previousOverflow;
+        document.body.style.overflow = "";
         input.value = "";
+        shellError.hidden = true;
         if (shellOn) exitShell();
         else filter();
+        if (palette.contains(focused) && returnTo instanceof HTMLElement) {
+          returnTo.focus({ preventScroll: true });
+        }
       }
     };
 
     const enterShell = async () => {
-      if (!shellPane || !termHost || !shellError || loading) return;
+      if (loading) return;
 
       if (!terminal) {
         loading = true;
@@ -295,12 +289,8 @@ const items = [...nav, ...externalLinks].map((item) => ({
           terminal = await mountTerminal(termHost, state, {
             banner: !bannerShown,
             navigate: (href) => {
-              const cancel = () => clearTimeout(timer);
-              const timer = setTimeout(() => {
-                signal.removeEventListener("abort", cancel);
-                void navigate(href);
-              }, 180);
-              signal.addEventListener("abort", cancel, { once: true });
+              const timer = setTimeout(() => void navigate(href), 180);
+              signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
             },
             exit: () => exitShell(),
           });
@@ -312,7 +302,9 @@ const items = [...nav, ...externalLinks].map((item) => ({
           if (!open || !input.value.startsWith("$")) return;
         } catch (error) {
           console.error("[palette] shell failed to load", error);
-          shellError.hidden = false;
+          if (!signal.aborted && open && input.value.startsWith("$")) {
+            shellError.hidden = false;
+          }
           return;
         } finally {
           loading = false;
@@ -332,7 +324,6 @@ const items = [...nav, ...externalLinks].map((item) => ({
     };
 
     const exitShell = () => {
-      if (!shellPane) return;
       shellOn = false;
       palette.removeAttribute("data-shell");
       shellPane.inert = true;
@@ -351,7 +342,7 @@ const items = [...nav, ...externalLinks].map((item) => ({
     input.addEventListener(
       "input",
       () => {
-        if (shellError) shellError.hidden = true;
+        shellError.hidden = true;
         if (!shellOn && input.value === "$") {
           void enterShell();
           return;
@@ -403,19 +394,10 @@ const items = [...nav, ...externalLinks].map((item) => ({
     window.addEventListener(
       "keydown",
       (event) => {
-        const typing =
-          event.target instanceof HTMLElement &&
-          (event.target.tagName === "INPUT" ||
-            event.target.tagName === "TEXTAREA" ||
-            event.target.isContentEditable);
-
         if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
           event.preventDefault();
           event.stopPropagation();
           setOpen(!open);
-        } else if (event.key === "/" && !typing && !open) {
-          event.preventDefault();
-          setOpen(true);
         } else if (event.key === "Escape" && open) {
           event.preventDefault();
           event.stopPropagation();
@@ -423,6 +405,23 @@ const items = [...nav, ...externalLinks].map((item) => ({
         }
       },
       { signal, capture: true },
+    );
+
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        const typing =
+          event.target instanceof HTMLElement &&
+          (event.target.tagName === "INPUT" ||
+            event.target.tagName === "TEXTAREA" ||
+            event.target.isContentEditable);
+
+        if (event.key === "/" && !typing && !open) {
+          event.preventDefault();
+          setOpen(true);
+        }
+      },
+      { signal },
     );
 
     filter();

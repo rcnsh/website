@@ -5,7 +5,7 @@ export type AttentionDeps = {
   clearTimer: (timer: unknown) => void;
 };
 
-export const ATTENTION_EVENTS = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "visibilitychange"];
+const ATTENTION_EVENTS = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "visibilitychange"];
 
 const browser = (): AttentionDeps => ({
   target: document,

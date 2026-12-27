@@ -27,21 +27,7 @@ const WANTED: Record<string, string> = {
   tailscale: "tailscale",
 };
 
-type Icon = { title: string; slug: string; path: string };
-
-const bySlug = new Map<string, Icon>(
-  Object.values(icons as Record<string, unknown>)
-    .filter((value): value is Icon =>
-      Boolean(
-        value &&
-          typeof value === "object" &&
-          "slug" in value &&
-          "path" in value &&
-          "title" in value,
-      ),
-    )
-    .map((icon) => [icon.slug, icon]),
-);
+const bySlug = new Map(Object.values(icons).map((icon) => [icon.slug, icon]));
 
 async function main() {
   const entries: string[] = [];
@@ -54,21 +40,14 @@ async function main() {
       continue;
     }
 
-    entries.push(
-      `  ${name}: { title: ${JSON.stringify(icon.title)}, path: ${JSON.stringify(icon.path)} },`,
-    );
+    entries.push(`  ${name}: ${JSON.stringify(icon.path)},`);
   }
 
   if (missing.length > 0) {
     console.warn(`[marks] no simple-icons entry for: ${missing.join(", ")}`);
   }
 
-  const source = `export type BrandMark = {
-  title: string;
-  path: string;
-};
-
-export const BRAND_MARKS: Record<string, BrandMark> = {
+  const source = `export const BRAND_MARKS: Record<string, string> = {
 ${entries.join("\n")}
 };
 `;

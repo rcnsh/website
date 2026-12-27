@@ -1,4 +1,4 @@
-export const WEBP_MAX_DIMENSION = 16383;
+const WEBP_MAX_DIMENSION = 16383;
 
 export type Box = { width: number; height: number };
 
@@ -27,10 +27,7 @@ export function spriteLayout(
   tile: Box,
   maxColumns = DEFAULT_COLUMNS,
 ): SpriteLayout {
-  if (!Number.isInteger(frames) || frames < 1) {
-    throw new RangeError(`A sprite needs at least one frame, got ${frames}`);
-  }
-  const columns = Math.min(frames, Math.max(1, Math.floor(maxColumns)));
+  const columns = Math.min(frames, maxColumns);
   const rows = Math.ceil(frames / columns);
   const width = columns * tile.width;
   const height = rows * tile.height;
@@ -41,10 +38,9 @@ export function spriteLayout(
 }
 
 export function spriteCell(layout: SpriteLayout, index: number): { x: number; y: number } {
-  const i = Math.min(Math.max(0, Math.floor(index)), layout.frames - 1);
   return {
-    x: (i % layout.columns) * layout.tile.width,
-    y: Math.floor(i / layout.columns) * layout.tile.height,
+    x: (index % layout.columns) * layout.tile.width,
+    y: Math.floor(index / layout.columns) * layout.tile.height,
   };
 }
 
@@ -104,5 +100,5 @@ export function quantizePeaks(peaks: ArrayLike<number>): number[] {
 }
 
 export function dequantizePeaks(values: readonly number[]): Float32Array {
-  return Float32Array.from(values, (v) => Math.min(255, Math.max(0, v)) / 255);
+  return Float32Array.from(values, (v) => v / 255);
 }

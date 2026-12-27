@@ -1,6 +1,6 @@
 import type { ContributionDay } from "./github";
 
-export type ContributionSummary = {
+type ContributionSummary = {
   longestStreak: number;
   thisWeek: number;
   busiest: ContributionDay | null;

@@ -1,23 +1,9 @@
-import { deadline, ensureOk } from "./upstream";
+import { deadline, ensureOk, githubHeaders } from "./upstream";
 import { env } from "cloudflare:workers";
 import { cached } from "./cache";
 import { site } from "./site";
 
 const GITHUB_API = "https://api.github.com";
-
-function headers() {
-  const token = env.GITHUB_TOKEN;
-  return {
-    Accept: "application/vnd.github+json",
-    "User-Agent": "rcn.sh",
-    "X-GitHub-Api-Version": "2022-11-28",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
-function username() {
-  return env.GITHUB_USERNAME || site.githubUser;
-}
 
 export type ContributionDay = {
   date: string;
@@ -25,7 +11,7 @@ export type ContributionDay = {
   level: number;
 };
 
-export type Contributions = {
+type Contributions = {
   total: number;
   weeks: ContributionDay[][];
 };
@@ -57,15 +43,15 @@ export async function getContributions(): Promise<Contributions | null> {
   if (!env.GITHUB_TOKEN) return null;
 
   return cached(
-    `github:contributions:${username()}`,
+    `github:contributions:${site.githubUser}`,
     60 * 60,
     async () => {
       const response = await fetch(`${GITHUB_API}/graphql`, {
         method: "POST",
-        headers: { ...headers(), "Content-Type": "application/json" },
+        headers: { ...githubHeaders(env.GITHUB_TOKEN), "Content-Type": "application/json" },
         body: JSON.stringify({
           query: CONTRIBUTIONS_QUERY,
-          variables: { login: username() },
+          variables: { login: site.githubUser },
         }),
         signal: deadline(),
       });
@@ -110,7 +96,7 @@ export async function getContributions(): Promise<Contributions | null> {
   );
 }
 
-export type Repo = {
+type Repo = {
   name: string;
   description: string | null;
   url: string;
@@ -119,11 +105,11 @@ export type Repo = {
   updatedAt: string;
 };
 
-export async function getRepos(): Promise<Repo[]> {
-  return cached(`github:repos:${username()}`, 60 * 30, async () => {
+async function getRepos(): Promise<Repo[]> {
+  return cached(`github:repos:${site.githubUser}`, 60 * 30, async () => {
     const response = await fetch(
-      `${GITHUB_API}/users/${username()}/repos?per_page=100&sort=updated`,
-      { headers: headers(), signal: deadline() },
+      `${GITHUB_API}/users/${site.githubUser}/repos?per_page=100&sort=updated`,
+      { headers: githubHeaders(env.GITHUB_TOKEN), signal: deadline() },
     );
     ensureOk(response, "GitHub repos");
 
@@ -153,7 +139,7 @@ export async function getRepos(): Promise<Repo[]> {
 
 export async function getFeaturedRepos(
   pinned: readonly string[],
-  limit = 6,
+  limit: number,
 ): Promise<Repo[]> {
   const repos = await getRepos();
   const byName = new Map(repos.map((repo) => [repo.name.toLowerCase(), repo]));
@@ -181,10 +167,10 @@ export type Profile = {
   createdAt: string;
 };
 
-export async function getProfile(): Promise<Profile | null> {
-  return cached(`github:profile:${username()}`, 60 * 60, async () => {
-    const response = await fetch(`${GITHUB_API}/users/${username()}`, {
-      headers: headers(),
+export async function getProfile(): Promise<Profile> {
+  return cached(`github:profile:${site.githubUser}`, 60 * 60, async () => {
+    const response = await fetch(`${GITHUB_API}/users/${site.githubUser}`, {
+      headers: githubHeaders(env.GITHUB_TOKEN),
       signal: deadline(),
     });
     ensureOk(response, "GitHub profile");

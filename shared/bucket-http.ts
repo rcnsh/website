@@ -1,13 +1,9 @@
-import { objectKey } from "./bucket-keys.ts";
-
 export function keyFromPath(pathname: string): string | null {
-  let key: string;
   try {
-    key = decodeURIComponent(pathname.replace(/^\/+/, ""));
+    return decodeURIComponent(pathname.replace(/^\/+/, ""));
   } catch {
     return null;
   }
-  return objectKey(key);
 }
 
 export function parseOrigins(value: string | undefined): string[] {
@@ -45,7 +41,6 @@ function rangeParts(range: string | null): RangeParts | null {
   if (rawFirst !== "" && rawLast !== "" && BigInt(rawLast) < BigInt(rawFirst)) return null;
   const read = (part: string) => (part === "" ? null : Math.min(Number(part), LARGEST_OBJECT));
   const first = rawFirst !== "" && BigInt(rawFirst) >= BigInt(LARGEST_OBJECT) ? Number.POSITIVE_INFINITY : read(rawFirst);
-  if (first === Number.POSITIVE_INFINITY) return { first, last: null };
   let last = read(rawLast);
   if (first !== null && last === LARGEST_OBJECT) last = null;
   return { first, last };
@@ -110,10 +105,24 @@ export type Stored = {
   writeHttpMetadata(headers: Headers): void;
 };
 
+export function describe(object: Stored, headers: Headers): void {
+  object.writeHttpMetadata(headers);
+  headers.set("etag", object.httpEtag);
+  headers.set("last-modified", object.uploaded.toUTCString());
+  headers.set("accept-ranges", "bytes");
+}
+
+export function attachment(key: string): string {
+  const filename = (key.split("/").pop() ?? "").replace(/["\\\p{Cc}]/gu, "") || "download";
+  const ascii = filename.replace(/[^\x20-\x7e]/gu, "_");
+  if (ascii === filename) return `attachment; filename="${filename}"`;
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
 export type StoredBody = Stored & { body: ReadableStream };
 
 export type ReadableBucket = {
-  head(key: string): Promise<Stored | null>;
   get(key: string, options: { range?: Headers; onlyIf: Headers }): Promise<Stored | StoredBody | null>;
 };
 
@@ -129,9 +138,19 @@ export function ifRangeHolds(ifRange: string | null, object: { httpEtag: string 
   return ifRange === null || ifRange.trim() === object.httpEtag;
 }
 
+function preconditionFails(object: Stored, request: Headers): boolean {
+  const ifMatch = request.get("if-match");
+  if (ifMatch !== null) {
+    return ifMatch.trim() !== "*" && !ifMatch.split(",").some((etag) => etag.trim() === object.httpEtag);
+  }
+  const unmodifiedSince = Date.parse(request.get("if-unmodified-since") ?? "");
+  return Math.floor(object.uploaded.getTime() / 1000) * 1000 > unmodifiedSince;
+}
+
 function unconditional(object: Stored | StoredBody, request: Headers): BucketRead | null {
   if ("body" in object) return null;
-  const notModified = request.has("if-none-match") || request.has("if-modified-since");
+  const notModified =
+    !preconditionFails(object, request) && (request.has("if-none-match") || request.has("if-modified-since"));
   return { kind: notModified ? "not-modified" : "precondition-failed", object };
 }
 

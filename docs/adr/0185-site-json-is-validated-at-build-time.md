@@ -6,4 +6,4 @@ Some fields are deliberately separate. `metaDescription` feeds `<meta name="desc
 
 A link's `icon` names an entry in `src/components/icons.ts`. The schema accepts any string, so the tie to the icon set is by name only.
 
-Every key of `pages` gets a share card at `/og/pages/<key>.png`. The home page is not a key of `config.pages`, so it keeps the static `/og.png`.
+Every page in `nav` with an entry in `pages` gets a share card at `/og/pages/<key>.png`. The other keys get none: `/music/stats` uses the music card. The home page is not a key of `config.pages`, so it keeps the static `/og.png`.

@@ -1,29 +1,19 @@
 ---
-import { getEras, type Eras } from "@/lib/music-stats";
+import { getEras, islandData } from "@/lib/music-stats";
 import { ERA_STYLE, monthLabel, monthRange, percent } from "@/lib/music-stats-view";
 
-let data: Eras | null = null;
-try {
-  data = await getEras();
-} catch (error) {
-  console.error("[music-stats] eras island failed", error);
-}
+const data = await islandData("[music-stats] eras", getEras());
 
 const BEFORE = ERA_STYLE.newcastle.colour;
 const AFTER = ERA_STYLE.singapore.colour;
 const ROWS = 5;
 
-const range = (months: { from: string; to: string } | null) => (months ? monthRange(months.from, months.to) : "");
-
-const shifts = data ? [...data.risers.slice(0, ROWS), ...data.fallers.slice(0, ROWS)] : [];
-const max = Math.max(0.05, ...shifts.flatMap((s) => [s.before, s.after]));
-const at = (share: number) => `${(share / max) * 100}%`;
-
-const s = data?.summary;
 const groups = [
   { title: "Up since the move", rows: data?.risers.slice(0, ROWS) ?? [] },
   { title: "Down since the move", rows: data?.fallers.slice(0, ROWS) ?? [] },
 ];
+const max = Math.max(0.05, ...groups.flatMap((group) => group.rows.flatMap((row) => [row.before, row.after])));
+const at = (share: number) => `${(share / max) * 100}%`;
 ---
 
 <div data-chart>
@@ -37,18 +27,18 @@ const groups = [
   {
     !data ? (
       <p class="text-sm text-ink-faint">Couldn't reach the music warehouse.</p>
-    ) : !data.ready || !s ? (
+    ) : !data.ready || !data.before || !data.latest ? (
       <p class="text-sm text-ink-faint">Too soon after the move to compare.</p>
     ) : (
       <>
         <ul class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-ink-dim">
           <li class="flex items-center gap-1.5">
             <span class="inline-block h-2 w-2 rounded-full border-2" style={`border-color:${BEFORE}`} aria-hidden="true" />
-            {data.before ? range(data.before) : "Before"}
+            {monthRange(data.before.from, data.before.to)}
           </li>
           <li class="flex items-center gap-1.5">
             <span class="inline-block h-2 w-2 rounded-full" style={`background:${AFTER}`} aria-hidden="true" />
-            {data.latest ? range(data.latest) : "Singapore"}
+            {monthRange(data.latest.from, data.latest.to)}
           </li>
         </ul>
 
@@ -63,7 +53,7 @@ const groups = [
                 return (
                   <li class="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_3.25rem] items-center gap-3" data-tip={tip}>
                     <span class="truncate text-[13px] text-ink">{row.artist}</span>
-                    <span class="relative block h-3" aria-hidden="true" data-tip={tip}>
+                    <span class="relative block h-3" aria-hidden="true">
                       <span class="absolute inset-x-0 top-1/2 h-px bg-line-soft" />
                       <span class="absolute top-1/2 h-0.5 -translate-y-1/2 bg-line-strong" style={`left:${at(lo)};width:calc(${at(hi)} - ${at(lo)})`} />
                       <span

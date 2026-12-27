@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "astro/config";
@@ -9,14 +8,9 @@ import react from "@astrojs/react";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 
-import { unifyCsp } from "./scripts/csp-union.ts";
+import { sha256, unifyCsp } from "./scripts/csp-union.ts";
 import { INLINE_SCRIPTS } from "./shared/inline-scripts.ts";
 import { SCRIPT_SOURCES } from "./shared/security.ts";
-
-const inlineScriptHashes = INLINE_SCRIPTS.map(
-  (source): `sha256-${string}` =>
-    `sha256-${createHash("sha256").update(source).digest("base64")}`,
-);
 
 export default defineConfig({
   site: "https://rcn.sh",
@@ -41,7 +35,7 @@ export default defineConfig({
         resources: [{ resource: "'unsafe-inline'", kind: "attribute" }],
       },
       scriptDirective: {
-        hashes: inlineScriptHashes,
+        hashes: INLINE_SCRIPTS.map((source) => sha256(source)),
         resources: SCRIPT_SOURCES,
       },
     },
@@ -55,7 +49,7 @@ export default defineConfig({
         borderRadius: "var(--radius-card)",
         borderWidth: "1px",
         borderColor: "var(--color-line)",
-        codeBackground: "var(--color-surface)",
+        codeBackground: "var(--color-base)",
         codeFontFamily: "var(--font-mono)",
         codeFontSize: "0.8125rem",
         codeLineHeight: "1.7",
@@ -69,8 +63,8 @@ export default defineConfig({
         frames: {
           shadowColor: "transparent",
           frameBoxShadowCssValue: "none",
-          editorBackground: "var(--color-surface)",
-          editorTabBarBackground: "var(--color-base)",
+          editorBackground: "var(--color-base)",
+          editorTabBarBackground: "color-mix(in oklab, var(--color-base) 60%, black)",
           editorTabBarBorderColor: "var(--color-line)",
           editorTabBarBorderBottomColor: "var(--color-line)",
           editorActiveTabBackground: "var(--color-raised)",
@@ -78,8 +72,8 @@ export default defineConfig({
           editorActiveTabBorderColor: "var(--color-line)",
           editorActiveTabIndicatorTopColor: "transparent",
           editorActiveTabIndicatorBottomColor: "var(--color-brand)",
-          terminalBackground: "var(--color-surface)",
-          terminalTitlebarBackground: "var(--color-base)",
+          terminalBackground: "var(--color-base)",
+          terminalTitlebarBackground: "color-mix(in oklab, var(--color-base) 60%, black)",
           terminalTitlebarForeground: "var(--color-ink-dim)",
           terminalTitlebarBorderBottomColor: "var(--color-line)",
           terminalTitlebarDotsForeground: "var(--color-line-strong)",
@@ -107,7 +101,6 @@ export default defineConfig({
 
   prefetch: {
     prefetchAll: true,
-    defaultStrategy: "hover",
   },
 
   vite: {

@@ -1,0 +1,17 @@
+---
+import { site } from "@/lib/site";
+
+interface Props {
+  current: string;
+}
+
+const { current } = Astro.props;
+---
+
+<nav aria-label="Breadcrumb" class="flex items-center gap-1.5 font-mono text-[11.5px] text-ink-faint">
+  <a href="/" class="transition-colors hover:text-ink">{site.name}</a>
+  <span class="text-line-strong" aria-hidden="true">/</span>
+  <slot />
+  <span aria-current="page">{current}</span>
+  <slot name="after" />
+</nav>

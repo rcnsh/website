@@ -4,4 +4,4 @@ A cover's pipeline is `src/lib/lattice/cover.ts`, then the shader. The tone curv
 
 The texture is 4 texels per triangle side (`COVER_TEXELS_PER_SIDE`), rounded up to a multiple of 16 (`COVER_TEXEL_STEP`) and clamped to 16..512. At that density the nine taps across a triangle add up to its mean: coarser and a triangle's taps blur into its neighbours, finer and they skip pixels between them. Rounding to 16-texel steps means dragging a window edge redraws the texture every few dozen pixels, not every frame.
 
-`coverTexture` in `src/lib/lattice/field.ts` does not redraw a cover before the field has been measured; it returns the existing texture. Right after bind `fieldSize` is zero, and sizing then would draw a wrong-sized texture; `draw()` measures the field and calls `replace()` on the next frame, which sizes it properly.
+`coverTexture` in `src/lib/lattice/field.ts` does not redraw a cover before the field has been measured; it leaves the existing texture as it is. Right after bind `fieldSize` is zero, and sizing then would draw a wrong-sized texture; `draw()` measures the field and calls `replace()` on the next frame, which sizes it properly.

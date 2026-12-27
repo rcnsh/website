@@ -8,7 +8,6 @@ const city = clock.timeZone.split("/").at(-1)!.replaceAll("_", " ");
   class="flex min-w-0 flex-col gap-2.5"
   data-clock
   data-tz={clock.timeZone}
-  data-hour12={String(clock.hour12)}
 >
   <span class="font-mono text-[12.5px] text-ink-faint">{clock.label}</span>
   <span class="flex items-baseline gap-1 font-mono tabular-nums">
@@ -45,7 +44,6 @@ const city = clock.timeZone.split("/").at(-1)!.replaceAll("_", " ");
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
-      hour12: node.dataset.hour12 === "true",
       timeZone,
     });
     const date = new Intl.DateTimeFormat("en-GB", {
@@ -60,9 +58,8 @@ const city = clock.timeZone.split("/").at(-1)!.replaceAll("_", " ");
       const now = new Date();
       const parts = time.formatToParts(now);
       const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-      const period = part("dayPeriod");
 
-      hm.textContent = `${part("hour")}:${part("minute")}${period ? ` ${period}` : ""}`;
+      hm.textContent = `${part("hour")}:${part("minute")}`;
       sec.textContent = part("second");
       day.textContent = date.format(now);
       offset.textContent = (zone.formatToParts(now).find((p) => p.type === "timeZoneName")?.value ?? "UTC")
@@ -84,7 +81,6 @@ const city = clock.timeZone.split("/").at(-1)!.replaceAll("_", " ");
 
     const sync = () => {
       window.clearInterval(id);
-      id = 0;
       render();
       if (liveUpdates()) id = window.setInterval(render, 1000);
     };

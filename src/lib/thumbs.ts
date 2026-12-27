@@ -11,13 +11,11 @@ export function publicUrl(base: string, key: string): string {
 
 const MAX_SOURCE_KEY_BYTES = 1024 - THUMBS_PREFIX.length - ".strip.webp".length - 8;
 
-export function isVisibleKey(key: string): boolean {
-  if (objectKey(key) === null || key.startsWith("/")) return false;
+function isVisibleKey(key: string): boolean {
+  if (objectKey(key) === null || key.split("/").includes("")) return false;
   if (new TextEncoder().encode(key).byteLength > MAX_SOURCE_KEY_BYTES) return false;
   // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting them is the point
   if (/[\u0000-\u001f\u007f]/.test(key)) return false;
-  const segments = key.split("/");
-  if (segments.some((s) => s === "" || s === ".")) return false;
   return !isHiddenKey(key);
 }
 

@@ -3,12 +3,7 @@ import { env } from "cloudflare:workers";
 import * as schema from "./schema";
 
 export function getDb() {
-  if (!env.DB) {
-    throw new Error(
-      "D1 binding `DB` is missing. Create the database and set database_id in wrangler.jsonc.",
-    );
-  }
-  return drizzle(env.DB, { schema });
+  return drizzle(env.DB);
 }
 
 export { schema };

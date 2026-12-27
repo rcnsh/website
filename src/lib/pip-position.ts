@@ -1,12 +1,13 @@
 export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
-export const CORNERS: readonly Corner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+const CORNERS: readonly Corner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
-export type Insets = { top: number; right: number; bottom: number; left: number };
+type Insets = { top: number; right: number; bottom: number; left: number };
 
 const DECELERATION = 0.998;
+const VELOCITY_WINDOW_MS = 100;
 
 function coast(velocity: number): number {
   return ((velocity / 1000) * DECELERATION) / (1 - DECELERATION);
@@ -33,10 +34,10 @@ export function isCorner(value: unknown): value is Corner {
   return typeof value === "string" && (CORNERS as readonly string[]).includes(value);
 }
 
-export function releaseVelocity(samples: readonly (Point & { t: number })[], windowMs = 100): Point {
+export function releaseVelocity(samples: readonly (Point & { t: number })[]): Point {
   const last = samples.at(-1);
   if (!last) return { x: 0, y: 0 };
-  const first = samples.find((s) => last.t - s.t <= windowMs) ?? last;
+  const first = samples.find((s) => last.t - s.t <= VELOCITY_WINDOW_MS) ?? last;
   const dt = last.t - first.t;
   if (dt <= 0) return { x: 0, y: 0 };
   return { x: ((last.x - first.x) / dt) * 1000, y: ((last.y - first.y) / dt) * 1000 };

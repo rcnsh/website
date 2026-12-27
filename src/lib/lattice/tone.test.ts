@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyTone, TONE, gammaForMean, percentile, toneCurve, toneMap } from "./tone.ts";
+import { applyTone, TONE, gammaForMean, percentile, toneCurve } from "./tone.ts";
 
 const level = (tone: number) => Math.floor(tone * 4.999);
 const mean = (values: ArrayLike<number>) => Array.from(values).reduce((a, b) => a + b, 0) / values.length;
+const toneMap = (lums: number[]) => {
+  const curve = toneCurve(lums);
+  return Float32Array.from(lums, (lum) => applyTone(lum, curve));
+};
 
 test("percentile interpolates between ranks", () => {
   assert.equal(percentile([0, 10, 20, 30, 40], 0.5), 20);
@@ -17,9 +21,6 @@ test("one bright pixel no longer pushes a dark cover into the bottom levels", ()
   cover[0] = 255;
   const levels = new Set(Array.from(toneMap(cover), level));
   assert.deepEqual([...levels].sort(), [0, 1, 2, 3, 4]);
-
-  const old = cover.slice(1).map((lum) => level((lum - 10) / 245));
-  assert.equal(Math.max(...old), 0);
 });
 
 test("a dark cover is lifted towards the target mean", () => {
@@ -34,14 +35,7 @@ test("a cover with its own highlights is lifted less than one without", () => {
   const shadows = Array.from({ length: 600 }, (_, i) => (i % 60) / 2);
   const spread = [...shadows, ...Array.from({ length: 300 }, (_, i) => 30 + (i * 225) / 299)];
   const blocky = [...shadows, ...Array.from({ length: 300 }, () => 255)];
-  const gammaOf = (values: number[]) => {
-    const sorted = [...values].sort((a, b) => a - b);
-    const black = percentile(sorted, TONE.low);
-    const white = percentile(sorted, TONE.high);
-    const stretched = values.map((v) => Math.min(Math.max((v - black) / (white - black), 0), 1));
-    return gammaForMean(stretched, TONE.mean, TONE.minGamma, TONE.maxGamma);
-  };
-  assert.equal(gammaOf(blocky) > gammaOf(spread), true);
+  assert.equal(toneCurve(blocky).gamma > toneCurve(spread).gamma, true);
 });
 
 test("the gamma stays within its bounds", () => {
@@ -65,7 +59,6 @@ test("a flat cover keeps its real brightness", () => {
   assert.ok(Math.max(...black) < 0.02, `black cover reached ${Math.max(...black)}`);
   const white = toneMap([250, 252, 251, 250]);
   assert.ok(Math.min(...white) > 0.95);
-  assert.equal(toneMap([]).length, 0);
 });
 
 test("grain in a black background is not lifted a level", () => {
@@ -84,5 +77,4 @@ test("a curve measured on a small copy maps a large copy to the same tones", () 
   for (const lum of [10, 30, 50, 68]) {
     assert.equal(Math.abs(applyTone(lum, fromSmall) - applyTone(lum, fromLarge)) < 0.02, true);
   }
-  assert.deepEqual(Array.from(toneMap(large)), Array.from(Float32Array.from(large, (lum) => applyTone(lum, fromLarge))));
 });

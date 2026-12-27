@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dir, file } from "./shell.ts";
-import { BANNER, createSession, type SessionState } from "./shell-session.ts";
+import { dir, file, type ShellState } from "./shell.ts";
+import { BANNER, createSession } from "./shell-session.ts";
 
 const root = dir("", [
   file("about.txt", "hello\x1b]52;c;aGk=\x07"),
@@ -12,10 +12,10 @@ const plain = (data: string) =>
   // biome-ignore lint/suspicious/noControlCharactersInRegex: matching escape sequences is the point.
   data.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r/g, "");
 
-function setup(state: Partial<SessionState> = {}) {
+function setup(state: Partial<ShellState> = {}) {
   const writes: string[] = [];
   const events: string[] = [];
-  const shell: SessionState = { root, cwd: "/", history: [], ...state };
+  const shell: ShellState = { root, cwd: "/", history: [], ...state };
   const session = createSession(shell, {
     write: (data) => writes.push(data),
     cols: () => 80,

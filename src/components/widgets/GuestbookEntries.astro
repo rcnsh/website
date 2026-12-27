@@ -1,6 +1,7 @@
 ---
 import GuestbookList from "@/components/react/GuestbookList";
-import { encodeCursor, getPage, getStats, type GuestbookEntry } from "@/lib/guestbook";
+import { getPage, getStats, type GuestbookEntry } from "@/lib/guestbook";
+import { encodeCursor } from "@/lib/guestbook-cache";
 
 let total = 0;
 let entries: GuestbookEntry[] = [];
@@ -18,11 +19,9 @@ try {
 }
 ---
 
-<div class="mb-4 flex items-center gap-2.5">
-  <h2 id="gb-list-title" class="label">
-    {failed ? "Signatures" : `${total} ${total === 1 ? "signature" : "signatures"}`}
-  </h2>
-</div>
+<h2 id="gb-list-title" class="label mb-4">
+  {failed ? "Signatures" : `${total} ${total === 1 ? "signature" : "signatures"}`}
+</h2>
 {
   failed ? (
     <p class="py-2 text-sm text-ink-faint">Couldn't load the signatures. Try again in a moment.</p>

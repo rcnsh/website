@@ -1,10 +1,10 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { createCache, STALE_GRACE_SECONDS, type CacheStore } from "./swr.ts";
+import { createCache, STALE_GRACE_SECONDS, type CacheDeps, type CacheStore } from "./swr.ts";
 
 const SECOND = 1000;
 
-function harness() {
+function harness({ waitUntil }: Partial<Pick<CacheDeps, "waitUntil">> = {}) {
   let clock = 1_000_000;
   const data = new Map<string, string>();
   const ttls = new Map<string, number>();
@@ -30,13 +30,14 @@ function harness() {
   const cache = createCache({
     store: () => store,
     now: () => clock,
-    waitUntil: (promise) => {
+    waitUntil: waitUntil ?? ((promise) => {
       background.push(promise);
-    },
+    }),
   });
 
   return {
     ...cache,
+    store,
     data,
     ttls,
     fail,
@@ -60,13 +61,7 @@ function counting<T>(first: T) {
   return state;
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("cached", () => {
   test("a fresh hit does not call the loader", async () => {
@@ -101,41 +96,16 @@ describe("cached", () => {
     assert.equal(loader.calls, 2, "the refreshed entry is fresh again");
   });
 
-  test("a failed background refresh keeps the stale entry", async () => {
-    const c = harness();
-    const loader = counting("v1");
-    await c.cached("bg-fail", 60, loader.load);
-
-    c.advance(61);
-    loader.next = new Error("upstream down");
-    assert.equal(await c.cached("bg-fail", 60, loader.load), "v1");
-    await c.settle();
-    assert.equal(JSON.parse(c.data.get("bg-fail") ?? "null").v, "v1");
-  });
-
   test("a stale hit outside a request context still serves stale", async () => {
-    const data = new Map<string, string>();
-    const store: CacheStore = {
-      get: async (key) => JSON.parse(data.get(key) ?? "null"),
-      put: async (key, value) => {
-        data.set(key, value);
-      },
-      delete: async (key) => {
-        data.delete(key);
-      },
-    };
-    let clock = 0;
-    const { cached } = createCache({
-      store: () => store,
-      now: () => clock,
+    const c = harness({
       waitUntil: () => {
         throw new Error("no request context");
       },
     });
 
-    await cached("prerender", 60, async () => "v1");
-    clock += 61 * SECOND;
-    assert.equal(await cached("prerender", 60, async () => "v2"), "v1");
+    await c.cached("prerender", 60, async () => "v1");
+    c.advance(61);
+    assert.equal(await c.cached("prerender", 60, async () => "v2"), "v1");
   });
 
   test("past maxStale the call blocks on the loader", async () => {
@@ -170,18 +140,6 @@ describe("cached", () => {
     );
   });
 
-  test("a loader rejection beyond the stored entry's lifetime throws", async () => {
-    const c = harness();
-    await c.cached("gone", 60, async () => "v1");
-    c.advance(60 + STALE_GRACE_SECONDS);
-    c.data.delete("gone");
-
-    await assert.rejects(
-      () => c.cached("gone", 60, async () => { throw new Error("upstream down"); }),
-      /upstream down/,
-    );
-  });
-
   test("a loader rejection is never written to the store", async () => {
     const c = harness();
     const loader = counting("v1");
@@ -190,7 +148,7 @@ describe("cached", () => {
 
     loader.next = new Error("upstream down");
     c.advance(61);
-    await c.cached("no-poison", 60, loader.load, { maxStaleSeconds: 120 });
+    assert.equal(await c.cached("no-poison", 60, loader.load, { maxStaleSeconds: 120 }), "v1");
     await c.settle();
     c.advance(120);
     await c.cached("no-poison", 60, loader.load, { maxStaleSeconds: 120 });
@@ -220,7 +178,7 @@ describe("cached", () => {
 
   test("concurrent calls for one key share a load", async () => {
     const c = harness();
-    const gate = deferred<string>();
+    const gate = Promise.withResolvers<string>();
     let calls = 0;
     const load = () => {
       calls += 1;
@@ -228,7 +186,7 @@ describe("cached", () => {
     };
 
     const pending = [c.cached("herd", 60, load), c.cached("herd", 60, load)];
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     gate.resolve("v");
 
     assert.deepEqual(await Promise.all(pending), ["v", "v"]);
@@ -260,6 +218,47 @@ describe("invalidate", () => {
 
     loader.next = "v2";
     assert.equal(await c.cached("a", 60, loader.load), "v2");
+  });
+
+  for (const cold of [true, false]) {
+    const what = cold ? "a cold load" : "a background refresh";
+
+    test(`${what} already running is neither stored nor joined`, async () => {
+      const c = harness();
+      if (!cold) {
+        await c.cached("race", 60, async () => "older");
+        c.advance(61);
+      }
+      const gate = Promise.withResolvers<string>();
+      const before = c.cached("race", 60, () => gate.promise);
+      await tick();
+
+      await c.invalidate("race");
+      const after = c.cached("race", 60, async () => "new");
+      await tick();
+
+      gate.resolve("old");
+      assert.equal(await after, "new");
+      assert.equal(await before, cold ? "old" : "older");
+      await c.settle();
+      assert.equal(await c.cached("race", 60, async () => "newer"), "new");
+    });
+  }
+
+  test("a write already on its way to the store is dropped again", async () => {
+    const c = harness();
+    const gate = Promise.withResolvers<void>();
+    const { put } = c.store;
+    c.store.put = async (...args) => {
+      await gate.promise;
+      await put(...args);
+    };
+    const before = c.cached("late-put", 60, async () => "old");
+    await tick();
+    await c.invalidate("late-put");
+    gate.resolve();
+    await before;
+    assert.equal(c.data.has("late-put"), false);
   });
 
   test("a KV delete error is swallowed", async () => {

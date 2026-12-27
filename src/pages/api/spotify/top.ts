@@ -12,11 +12,11 @@ export const GET: APIRoute = async ({ url }) => {
     requested && RANGES.includes(requested) ? requested : "long_term";
 
   try {
-    const { tracks, artists } = await getTop(range, 12);
+    const { tracks, artists } = await getTop(range);
 
-    return json({ range, tracks, artists }, { policy: policies.top });
+    return json({ tracks, artists }, { policy: policies.top });
   } catch (error) {
     console.error("[music] top failed", error);
-    return json({ range, tracks: [], artists: [], error: true });
+    return json({ tracks: [], artists: [], error: true });
   }
 };

@@ -1,23 +1,8 @@
+import type { RecentTrack, Track } from "./spotify-reads.ts";
+
 export type NowPlayingPayload =
-  | {
-      state: "playing";
-      title: string;
-      artists: string;
-      album: string | null;
-      image: string | null;
-      url: string | null;
-      progressMs: number;
-      durationMs: number;
-    }
-  | {
-      state: "recent";
-      title: string;
-      artists: string;
-      album: string | null;
-      image: string | null;
-      url: string | null;
-      playedAt: string;
-    }
+  | (Track & { state: "playing"; progressMs: number; durationMs: number })
+  | (RecentTrack & { state: "recent" })
   | { state: "idle" }
   | { state: "error" };
 

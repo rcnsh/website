@@ -5,14 +5,13 @@ export function listedTree(tree: R2Tree, rules: VisibilityRules): R2Tree {
   const out: R2Tree = {};
 
   const visit = (prefix: string): boolean => {
-    const listing = tree[prefix] ?? { folders: [], files: [] };
+    const listing = tree[prefix];
     const listed = visibilityOf(rules, prefix) === "listed";
     const folders = listing.folders.filter((name) => visit(`${prefix}${name}/`));
     const files = listed ? listing.files : [];
     if (!listed && folders.length === 0) return false;
 
     out[prefix] = { folders, files };
-    if (listed && listing.truncated) out[prefix].truncated = true;
     return true;
   };
 

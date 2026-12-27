@@ -14,8 +14,7 @@
 
   "clock": {
     "label": "Local time",
-    "timeZone": "Asia/Singapore",
-    "hour12": false
+    "timeZone": "Asia/Singapore"
   },
 
   "home": {

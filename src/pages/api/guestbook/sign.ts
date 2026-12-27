@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { forbidden, sameOrigin } from "@/lib/csrf";
 import { getDb, schema } from "@/lib/db";
 import { invalidate, lastPostedAt } from "@/lib/guestbook";
+import { messageFrom } from "@/lib/guestbook-message";
 import { containsProfanity } from "@/lib/profanity";
 import { nextAllowedAt } from "@/lib/rate-limit";
 import { pages } from "@/lib/site";
@@ -18,13 +19,12 @@ function signerCountry(request: Request): string | null {
 }
 
 async function sign(request: Request, cookies: AstroCookies, origin: string): Promise<string | null> {
-  let formData: FormData;
+  let message: string;
   try {
-    formData = await request.formData();
+    message = messageFrom(await request.formData());
   } catch {
     return "empty";
   }
-  const message = String(formData.get("message") ?? "").trim();
 
   try {
     const session = await getSession(cookies);
@@ -38,7 +38,6 @@ async function sign(request: Request, cookies: AstroCookies, origin: string): Pr
     await getDb().insert(schema.guestbook).values({
       githubId: session.githubId,
       username: session.username,
-      displayName: session.displayName,
       avatarUrl: session.avatarUrl,
       message,
       country: signerCountry(request),

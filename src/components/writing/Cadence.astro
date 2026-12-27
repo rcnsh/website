@@ -71,7 +71,6 @@ const summary = `Posts per month, ${MONTH_YEAR.format(at(first))} to ${MONTH_YEA
           ]}
           style={`height: ${bar.height}%`}
           title={bar.label}
-          data-label={bar.label}
         />
       ))
     }
@@ -115,7 +114,7 @@ const summary = `Posts per month, ${MONTH_YEAR.format(at(first))} to ${MONTH_YEA
 
     const idle = tip.textContent ?? "";
     bars.addEventListener("pointerover", (event) => {
-      const label = (event.target as HTMLElement).dataset.label;
+      const label = (event.target as HTMLElement).title;
       if (label) tip.textContent = label;
     });
     bars.addEventListener("pointerleave", () => {

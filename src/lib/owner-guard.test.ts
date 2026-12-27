@@ -4,18 +4,11 @@ import type { AstroCookies } from "astro";
 import { ownerCacheControl, ownerGuard, type OwnerContext, type Viewer } from "./owner-guard.ts";
 import { OWNER_HINT_COOKIE } from "./owner-hint.ts";
 
-const OWNER: Viewer = { session: { githubId: 1, username: "o", displayName: null, avatarUrl: null }, owner: true };
-const STRANGER: Viewer = { session: { githubId: 2, username: "s", displayName: null, avatarUrl: null }, owner: false };
+const OWNER: Viewer = { session: { githubId: 1, username: "o", avatarUrl: null }, owner: true };
+const STRANGER: Viewer = { session: { githubId: 2, username: "s", avatarUrl: null }, owner: false };
 
 function jar(initial: Record<string, string> = {}) {
-  const values = new Map(Object.entries(initial));
-  return {
-    values,
-    has: (name: string) => values.has(name),
-    get: (name: string) => (values.has(name) ? { value: values.get(name) } : undefined),
-    set: (name: string, value: string) => void values.set(name, value),
-    delete: (name: string) => void values.delete(name),
-  };
+  return new Map(Object.entries(initial));
 }
 
 function context(origin: string | null = "https://rcn.sh", cookies = jar()): OwnerContext {

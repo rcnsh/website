@@ -50,10 +50,6 @@ describe("key → action", () => {
     assert.equal(keyAction({ key: "x" }, LIST), null);
     assert.equal(keyAction({ key: "Tab" }, LIST), null);
   });
-
-  test("a grid reporting no columns still moves", () => {
-    assert.deepEqual(keyAction({ key: "j" }, { view: "grid", columns: 0 }), { type: "move", by: 1 });
-  });
 });
 
 describe("clampIndex", () => {

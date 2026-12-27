@@ -1,14 +1,15 @@
 ---
 import Layout from "@/layouts/Layout.astro";
+import Facts from "@/components/Facts.astro";
+import PageBand from "@/components/PageBand.astro";
 import GuestbookSign from "@/components/react/GuestbookSign";
 import GuestbookCountries from "@/components/widgets/GuestbookCountries.astro";
 import GuestbookEntries from "@/components/widgets/GuestbookEntries.astro";
 import GuestbookMapIsland from "@/components/widgets/GuestbookMapIsland.astro";
 import GuestbookTotals from "@/components/widgets/GuestbookTotals.astro";
-import { pageOgHref, pages, site } from "@/lib/site";
+import { pageOgHref, pages } from "@/lib/site";
 
 const page = pages.guestbook;
-const MAX_LENGTH = page.maxMessageLength;
 ---
 
 <Layout
@@ -17,40 +18,18 @@ const MAX_LENGTH = page.maxMessageLength;
   image={pageOgHref("guestbook")}
 >
   <div class="bento" data-guestbook>
-    <section data-lattice="svg:[data-world-map]"
-      class="page-band animate-rise"
-      aria-labelledby="gb-title"
-    >
-      <nav
-        aria-label="Breadcrumb"
-        class="flex items-center gap-1.5 font-mono text-[11.5px] text-ink-faint"
-      >
-        <a href="/" class="transition-colors hover:text-ink">{site.name}</a>
-        <span class="text-line-strong" aria-hidden="true">/</span>
-        <span aria-current="page">guestbook</span>
-      </nav>
-      <h1
-        id="gb-title"
-        class="display-face mt-5 text-[2.4rem] text-ink sm:mt-[26px] sm:text-[clamp(2.25rem,4vw,3rem)]"
-      >
-        {page.title}
-      </h1>
+    <PageBand title={page.title} current="guestbook" lattice="svg:[data-world-map]">
       <GuestbookTotals server:defer>
-        <div slot="fallback" aria-hidden="true" class="mt-auto pt-5 sm:pt-[26px]">
-          <div class="flex flex-col-reverse gap-[5px]">
-            <div class="placeholder-block h-[15px] w-16 rounded-xs"></div>
-            <div class="placeholder-block h-7 w-10 rounded-xs"></div>
-          </div>
-        </div>
+        <Facts slot="fallback" facts={[{ label: "Signatures" }, { label: "Countries" }, { label: "Latest" }]} />
       </GuestbookTotals>
-    </section>
+    </PageBand>
 
     <section
       id="gb-sign"
       class="tile col-span-12 flex animate-rise scroll-mt-[calc(var(--header-h)+1.5rem)] flex-col [animation-delay:30ms]"
       aria-labelledby="gb-sign-title"
     >
-      <GuestbookSign client:load maxLength={MAX_LENGTH} />
+      <GuestbookSign client:load maxLength={page.maxMessageLength} />
       <noscript>
         <p class="text-sm text-ink-faint">Signing the guestbook needs JavaScript.</p>
       </noscript>
@@ -61,11 +40,7 @@ const MAX_LENGTH = page.maxMessageLength;
       aria-labelledby="gb-map-title"
       data-gb-map
     >
-      <div class="mb-4 flex items-center gap-2.5">
-        <h2 id="gb-map-title" class="label">
-          Signed from
-        </h2>
-      </div>
+      <h2 id="gb-map-title" class="label mb-4">Signed from</h2>
       <GuestbookMapIsland server:defer>
         <figure slot="fallback" aria-hidden="true" class="m-0 flex flex-1 flex-col justify-between gap-1">
           <div class="placeholder-block aspect-[820/400] w-full rounded-card" />
@@ -106,9 +81,7 @@ const MAX_LENGTH = page.maxMessageLength;
     >
       <GuestbookEntries server:defer>
         <div slot="fallback" aria-hidden="true">
-          <div class="mb-4 flex items-center gap-2.5">
-            <span id="gb-list-title" class="label">Signatures</span>
-          </div>
+          <span id="gb-list-title" class="label mb-4 block">Signatures</span>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3">
             {
               Array.from({ length: 12 }).map(() => (
@@ -133,24 +106,20 @@ const MAX_LENGTH = page.maxMessageLength;
 <script>
   import { onPage } from "@/lib/page-lifecycle";
 
-  const IDLE_TIP = "";
-
   const setTip = (text: string) => {
     const tip = document.querySelector<HTMLElement>("[data-map-tip]");
     if (tip && tip.textContent !== text) tip.textContent = text;
   };
 
   const light = (code: string | undefined, on: boolean) => {
-    if (!code || !/^[A-Z]{2}$/.test(code)) return;
+    if (!code) return;
     for (const shape of document.querySelectorAll(`[data-gb-map] [data-c="${code}"]`)) {
       shape.classList.toggle("hl", on);
     }
   };
 
   const titleOf = (code: string | undefined) =>
-    code && /^[A-Z]{2}$/.test(code)
-      ? document.querySelector(`[data-gb-map] [data-c="${code}"] title`)?.textContent
-      : null;
+    document.querySelector(`[data-gb-map] [data-c="${code}"] title`)?.textContent;
 
   onPage((signal) => {
     if (!document.querySelector("[data-guestbook]")) return;
@@ -164,9 +133,9 @@ const MAX_LENGTH = page.maxMessageLength;
         light(row?.dataset.country, true);
       }
       if (target?.closest("[data-gb-map]")) {
-        setTip(target.closest("[data-c]")?.querySelector("title")?.textContent ?? IDLE_TIP);
+        setTip(target.closest("[data-c]")?.querySelector("title")?.textContent ?? "");
       } else {
-        setTip((row && titleOf(row.dataset.country)) || IDLE_TIP);
+        setTip((row && titleOf(row.dataset.country)) || "");
       }
     };
 

@@ -1,12 +1,12 @@
 import type { APIRoute } from "astro";
 import {
-  COOKIE_SECURE,
   OAUTH_RETURN_COOKIE,
   OAUTH_STATE_COOKIE,
   createSession,
   exchangeCodeForToken,
   fetchGitHubUser,
 } from "@/lib/auth";
+import { COOKIE_SECURE } from "@/lib/cookies";
 import { returnPath } from "@/lib/return-path";
 
 export const prerender = false;

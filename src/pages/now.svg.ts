@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { cached } from "@/lib/cache";
 import { policies } from "@/lib/http";
-import { pickLine, renderNowCard, type NowLine, type NowSnapshot, type Theme } from "@/lib/now-card";
+import { pickLine, renderNowCard, takeSnapshot, type NowLine, type NowSnapshot, type Theme } from "@/lib/now-card";
 import { clock } from "@/lib/site";
 import { getNowPlaying } from "@/lib/spotify";
 import { warehouse } from "@/lib/warehouse";
@@ -31,17 +31,8 @@ async function onRepeat(): Promise<NowLine> {
 async function loadSnapshot(): Promise<NowSnapshot> {
   const [current, fallback] = await Promise.allSettled([getNowPlaying(), onRepeat()]);
   if (current.status === "rejected") console.error("[music] now.svg live lookup failed", current.reason);
-  if (current.status === "rejected" && fallback.status === "rejected") throw fallback.reason;
-
-  const playing = current.status === "fulfilled" && current.value.isPlaying ? current.value : null;
-  return {
-    live: playing && {
-      title: playing.title,
-      artists: playing.artists,
-      endsAt: Date.now() + Math.max(playing.durationMs - playing.progressMs, 0),
-    },
-    fallback: fallback.status === "fulfilled" ? fallback.value : { state: "none" },
-  };
+  if (fallback.status === "rejected") console.error("[music] now.svg on-repeat lookup failed", fallback.reason);
+  return takeSnapshot(current, fallback, Date.now());
 }
 
 export const GET: APIRoute = async ({ url }) => {
@@ -49,10 +40,10 @@ export const GET: APIRoute = async ({ url }) => {
 
   let line: NowLine;
   try {
-    line = pickLine(await cached("now-svg:snapshot", SNAPSHOT_FRESHNESS, loadSnapshot), Date.now());
+    line = pickLine(await cached("now-svg:snapshot:v2", SNAPSHOT_FRESHNESS, loadSnapshot), Date.now());
   } catch (error) {
     console.error("[music] now.svg failed", error);
-    line = { state: "none" };
+    line = { state: "unknown" };
   }
 
   return new Response(renderNowCard(line, theme), {

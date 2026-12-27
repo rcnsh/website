@@ -3,17 +3,10 @@ import assert from "node:assert/strict";
 import {
   noStore,
   privateNoStore,
-  publicFor,
   serverIslands,
   staticAssets,
   uncachedError,
 } from "./cache-policy.ts";
-
-test("publicFor orders max-age, s-maxage, then stale-while-revalidate", () => {
-  assert.equal(publicFor(60), "public, max-age=60");
-  assert.equal(publicFor(30, { swr: 60 }), "public, max-age=30, stale-while-revalidate=60");
-  assert.equal(publicFor(0, { edge: 600 }), "public, max-age=0, s-maxage=600");
-});
 
 test("the named policies", () => {
   assert.equal(noStore, "no-store");

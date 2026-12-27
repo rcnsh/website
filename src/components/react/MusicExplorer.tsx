@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Artist, TimeRange, Track } from "@/lib/spotify";
-import { cn, formatDuration } from "@/lib/utils";
+import { formatClock } from "@/lib/clock";
+import { cn } from "@/lib/utils";
 
 const RANGES: { id: TimeRange; label: string }[] = [
   { id: "short_term", label: "4 weeks" },
@@ -12,46 +13,41 @@ type Props = {
   initialRange: TimeRange;
   initialTracks: Track[];
   initialArtists: Artist[];
-  initialFailed?: boolean;
+  initialFailed: boolean;
 };
 
-type Bucket = { tracks: Track[]; artists: Artist[]; failed?: boolean };
+type Bucket = { tracks: Track[]; artists: Artist[]; failed: boolean };
 
 export default function MusicExplorer({
   initialRange,
   initialTracks,
   initialArtists,
-  initialFailed = false,
+  initialFailed,
 }: Props) {
   const [range, setRange] = useState<TimeRange>(initialRange);
   const [view, setView] = useState<"tracks" | "artists">("tracks");
-  const [loading, setLoading] = useState(false);
-  const [cache, setCache] = useState<Partial<Record<TimeRange, Bucket>>>({
-    [initialRange]: {
-      tracks: initialTracks,
-      artists: initialArtists,
-      failed: initialFailed,
-    },
-  });
+  const initial: Bucket = { tracks: initialTracks, artists: initialArtists, failed: initialFailed };
+  const [cache, setCache] = useState<Partial<Record<TimeRange, Bucket>>>({ [initialRange]: initial });
+
+  const choose = (next: TimeRange) => {
+    setCache((prev) => (prev[next]?.failed ? { ...prev, [next]: undefined } : prev));
+    setRange(next);
+  };
 
   useEffect(() => {
-    if (cache[range]) {
-      setLoading(false);
-      return;
-    }
+    if (cache[range]) return;
 
     let alive = true;
-    setLoading(true);
 
     fetch(`/api/spotify/top?range=${range}`)
-      .then((r) => r.json() as Promise<Bucket & { error?: boolean }>)
+      .then((r) => r.json() as Promise<{ tracks: Track[]; artists: Artist[]; error?: boolean }>)
       .then((data) => {
         if (!alive) return;
         setCache((prev) => ({
           ...prev,
           [range]: {
-            tracks: data.tracks ?? [],
-            artists: data.artists ?? [],
+            tracks: data.tracks,
+            artists: data.artists,
             failed: Boolean(data.error),
           },
         }));
@@ -62,8 +58,7 @@ export default function MusicExplorer({
             ...prev,
             [range]: { tracks: [], artists: [], failed: true },
           }));
-      })
-      .finally(() => alive && setLoading(false));
+      });
 
     return () => {
       alive = false;
@@ -72,11 +67,7 @@ export default function MusicExplorer({
 
   const bucket = cache[range];
 
-  const lastResolved = useRef<Bucket>({
-    tracks: initialTracks,
-    artists: initialArtists,
-    failed: initialFailed,
-  });
+  const lastResolved = useRef(initial);
   useEffect(() => {
     if (bucket) lastResolved.current = bucket;
   }, [bucket]);
@@ -87,7 +78,7 @@ export default function MusicExplorer({
 
   return (
     <>
-      <div className="mb-4 flex min-h-4 items-center gap-2.5">
+      <div className="mb-4 flex min-h-4 items-center">
         <h2 className="label">Top</h2>
       </div>
 
@@ -104,13 +95,13 @@ export default function MusicExplorer({
 
         <div className="flex gap-4">
           {RANGES.map((option) => (
-            <Switch key={option.id} pressed={range === option.id} onClick={() => setRange(option.id)}>
+            <Switch key={option.id} pressed={range === option.id} onClick={() => choose(option.id)}>
               {option.label}
             </Switch>
           ))}
         </div>
 
-        {loading && <span className="text-ink-faint">loading…</span>}
+        {stale && <span className="text-ink-faint">loading…</span>}
       </div>
 
       <div
@@ -131,10 +122,10 @@ export default function MusicExplorer({
             {/* biome-ignore-start lint/suspicious/noArrayIndexKey: the index
               disambiguates repeated titles. Switching range replaces the whole
               list, so rows never reorder in place. */}
-            {(items as Track[]).map((track, i) => (
+            {shown.tracks.map((track, i) => (
               <li
                 key={`${track.title}-${i}`}
-                className={cn("relative flex items-center gap-3.5 py-2.5", track.url && "row-mark group")}
+                className={cn("flex items-center gap-3.5 py-2.5", track.url && "row-mark group")}
               >
                   <span className="w-5 shrink-0 font-mono text-[11px] tabular-nums text-ink-faint">
                     {String(i + 1).padStart(2, "0")}
@@ -167,7 +158,7 @@ export default function MusicExplorer({
                   </div>
                   {track.durationMs && (
                     <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-faint">
-                      {formatDuration(track.durationMs)}
+                      {formatClock(track.durationMs / 1000)}
                     </span>
                   )}
               </li>
@@ -178,7 +169,7 @@ export default function MusicExplorer({
           <ul className="grid grid-cols-2 gap-x-4 gap-y-[22px] sm:grid-cols-4">
             {/* biome-ignore-start lint/suspicious/noArrayIndexKey: as above —
               repeated names, and the list is replaced wholesale. */}
-            {(items as Artist[]).map((artist, i) => (
+            {shown.artists.map((artist, i) => (
               <li key={`${artist.name}-${i}`}>
                 <SpotifyLink url={artist.url} className={cn("block", artist.url && "group")}>
                   <div className="aspect-square overflow-hidden rounded-card bg-raised">
@@ -240,7 +231,7 @@ function Switch({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "relative border-b pb-0.5 transition-colors after:absolute after:inset-x-0 after:-inset-y-[0.625rem] after:content-['']",
+        "relative border-b pb-0.5 transition-colors after:absolute after:inset-x-0 after:-inset-y-[0.625rem]",
         pressed
           ? "border-brand text-ink"
           : "border-transparent text-ink-faint hover:text-ink-dim",

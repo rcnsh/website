@@ -42,16 +42,7 @@ const current: Baseline = Object.fromEntries(
     .map(([f, cs]) => [f, cs.map(fingerprint).sort()]),
 );
 
-const readBaseline = (): Baseline => {
-  let text: string;
-  try {
-    text = readFileSync(BASELINE, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw error;
-  }
-  return JSON.parse(text);
-};
+const readBaseline = (): Baseline => JSON.parse(readFileSync(BASELINE, "utf8"));
 
 const compare = (baseline: Baseline) => {
   const added: string[] = [];

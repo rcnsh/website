@@ -37,8 +37,7 @@
     {
       "binding": "DB",
       "database_name": "rcnsh",
-      "database_id": "d1dadeb1-fb9f-4a36-aff3-fa129643839b",
-      "migrations_dir": "migrations"
+      "database_id": "d1dadeb1-fb9f-4a36-aff3-fa129643839b"
     }
   ],
 
@@ -61,7 +60,6 @@
     "PUBLIC_BUCKET_URL": "https://upload.rcn.sh",
 
     "MUSIC_WAREHOUSE_URL": "https://music-api.rcn.sh",
-    "GITHUB_USERNAME": "rcnsh",
     "OWNER_GITHUB_ID": "49075095"
   }
 }

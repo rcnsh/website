@@ -4,4 +4,4 @@ Tailwind generates only the classes it finds whole in the source, so a class cho
 
 Tailwind emits utilities in no guaranteed order. The utilities in `src/styles/global.css` that override `tile` (`tile-link`'s box, `page-hero`'s padding) are written as `&.tile` compounds, so the compound selector's specificity is what makes them win.
 
-`cn()` in `src/lib/utils.ts` is plain clsx, without tailwind-merge. No component takes a `className` prop, so there is nothing to merge.
+`cn()` in `src/lib/utils.ts` is plain clsx, without tailwind-merge. No component merges a caller's classes with conflicting ones of its own, so there is nothing to resolve.

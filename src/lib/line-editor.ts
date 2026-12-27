@@ -1,4 +1,4 @@
-import { cellWidth } from "./cell-width.ts";
+import { cellWidth, graphemes } from "./cell-width.ts";
 
 export type Key =
   | { type: "text"; text: string }
@@ -20,8 +20,7 @@ export type Key =
         | "eof"
         | "clear"
         | "kill-start"
-        | "kill-word"
-        | "escape";
+        | "kill-word";
     };
 
 const CSI: Record<string, Key["type"]> = {
@@ -31,24 +30,11 @@ const CSI: Record<string, Key["type"]> = {
   D: "left",
   H: "home",
   F: "end",
-  "1~": "home",
-  "7~": "home",
-  "4~": "end",
-  "8~": "end",
   "3~": "delete",
   "1;5C": "word-right",
   "1;5D": "word-left",
   "1;3C": "word-right",
   "1;3D": "word-left",
-};
-
-const SS3: Record<string, Key["type"]> = {
-  A: "up",
-  B: "down",
-  C: "right",
-  D: "left",
-  H: "home",
-  F: "end",
 };
 
 const CONTROL: Record<string, Key["type"]> = {
@@ -83,20 +69,18 @@ export function parseKeys(data: string): Key[] {
   };
 
   for (let i = 0; i < data.length; i += 1) {
-    const char = data[i]!;
+    const char = data[i];
 
     if (char === "\x1b") {
       const next = data[i + 1];
       if (next === "[") {
         let j = i + 2;
-        while (j < data.length && !/[@-~]/.test(data[j]!)) j += 1;
+        while (j < data.length && !/[@-~]/.test(data[j])) j += 1;
         const body = data.slice(i + 2, j + 1);
         const type = CSI[body];
         if (type) push(type);
         i = j;
       } else if (next === "O") {
-        const type = SS3[data[i + 2] ?? ""];
-        if (type) push(type);
         i += 2;
       } else if (next === "b" || next === "f") {
         push(next === "b" ? "word-left" : "word-right");
@@ -104,10 +88,7 @@ export function parseKeys(data: string): Key[] {
       } else if (next === "\x7f" || next === "\b") {
         push("kill-word");
         i += 1;
-      } else if (next === undefined) {
-        push("escape");
-      }
-      else i += 1;
+      } else i += 1;
       continue;
     }
 
@@ -190,16 +171,13 @@ export class LineEditor {
   }
 
   set(line: string, caret = line.length): string {
-    this.chars = Array.from(inline(line));
-    this.cursor = Array.from(inline(line.slice(0, caret))).length;
+    this.chars = graphemes(inline(line));
+    this.cursor = graphemes(inline(line.slice(0, caret))).length;
     return this.draw();
   }
 
   insert(text: string): string {
-    const added = Array.from(inline(text));
-    this.chars.splice(this.cursor, 0, ...added);
-    this.cursor += added.length;
-    return this.draw();
+    return this.replace(this.cursor, this.cursor, inline(text));
   }
 
   edit(key: Key): string | null {
@@ -208,13 +186,10 @@ export class LineEditor {
         return this.insert(key.text);
       case "backspace":
         if (this.cursor === 0) return "";
-        this.chars.splice(this.cursor - 1, 1);
-        this.cursor -= 1;
-        return this.draw();
+        return this.replace(this.cursor - 1, this.cursor);
       case "delete":
         if (this.cursor === this.chars.length) return "";
-        this.chars.splice(this.cursor, 1);
-        return this.draw();
+        return this.replace(this.cursor, this.cursor + 1);
       case "left":
         return this.moveTo(this.cursor - 1);
       case "right":
@@ -228,15 +203,9 @@ export class LineEditor {
       case "word-right":
         return this.moveTo(this.wordEnd());
       case "kill-start":
-        this.chars.splice(0, this.cursor);
-        this.cursor = 0;
-        return this.draw();
-      case "kill-word": {
-        const start = this.wordStart();
-        this.chars.splice(start, this.cursor - start);
-        this.cursor = start;
-        return this.draw();
-      }
+        return this.replace(0, this.cursor);
+      case "kill-word":
+        return this.replace(this.wordStart(), this.cursor);
       default:
         return null;
     }
@@ -259,6 +228,13 @@ export class LineEditor {
     return out;
   }
 
+  private replace(start: number, end: number, text = ""): string {
+    const before = this.chars.slice(0, start).join("") + text;
+    this.chars = graphemes(before + this.chars.slice(end).join(""));
+    this.cursor = graphemes(before).length;
+    return this.draw();
+  }
+
   private moveTo(index: number): string {
     const next = Math.max(0, Math.min(this.chars.length, index));
     if (next === this.cursor) return "";
@@ -268,16 +244,16 @@ export class LineEditor {
 
   private wordStart(): number {
     let i = this.cursor;
-    while (i > 0 && !isWordChar(this.chars[i - 1]!)) i -= 1;
-    while (i > 0 && isWordChar(this.chars[i - 1]!)) i -= 1;
+    while (i > 0 && !isWordChar(this.chars[i - 1])) i -= 1;
+    while (i > 0 && isWordChar(this.chars[i - 1])) i -= 1;
     return i;
   }
 
   private wordEnd(): number {
     let i = this.cursor;
     const n = this.chars.length;
-    while (i < n && !isWordChar(this.chars[i]!)) i += 1;
-    while (i < n && isWordChar(this.chars[i]!)) i += 1;
+    while (i < n && !isWordChar(this.chars[i])) i += 1;
+    while (i < n && isWordChar(this.chars[i])) i += 1;
     return i;
   }
 
@@ -285,8 +261,12 @@ export class LineEditor {
     let offset = this.promptWidth;
     let at = offset;
     this.chars.forEach((char, i) => {
-      const width = cols > 1 ? cellWidth(char) : 1;
-      if (width === 2 && offset % cols === cols - 1) offset += 1;
+      let width = cols > 1 ? cellWidth(char) : 1;
+      if (width === 2 && offset % cols === cols - 1) {
+        const [base] = char;
+        if (cellWidth(base) === 2) offset += 1;
+        else width = 1;
+      }
       if (i === this.cursor) at = offset;
       offset += width;
     });

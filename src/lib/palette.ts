@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const PALETTE_CSS = fileURLToPath(new URL("../styles/global.css", import.meta.url));
+const PALETTE_CSS = fileURLToPath(new URL("../styles/global.css", import.meta.url));
 
 export function paletteFrom<K extends string>(
   css: string,
@@ -14,7 +14,7 @@ export function paletteFrom<K extends string>(
       new RegExp(`--color-${name}\\s*:\\s*(#[0-9a-fA-F]{3,8})\\s*;`),
     );
     if (!match) throw new Error(`global.css has no hex --color-${name}`);
-    out[key] = match[1]!.toLowerCase();
+    out[key] = match[1].toLowerCase();
   }
   return out;
 }

@@ -8,4 +8,4 @@ When playback fails, the video and audio previews keep a hidden dock host (`<spa
 
 The element shows native controls only while docked, since the floating box draws its own.
 
-`usePlayer` re-renders on `timeupdate` at about 4 Hz. The video stage subscribes to player state without the playback clock, and the audio preview reads it through `usePlayerValue` selectors scoped to its own file, so another file's playback does not re-render every preview.
+The player snapshot changes on `timeupdate`, at about 4 Hz. The video stage subscribes to player state without the playback clock, and the audio preview reads it through `usePlayerValue` selectors scoped to its own file, so another file's playback does not re-render every preview.

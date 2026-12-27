@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
-import { contentRange, readObject } from "../../../../shared/bucket-http.ts";
+import { attachment, contentRange, describe, readObject } from "../../../../shared/bucket-http.ts";
 import { uncachedError } from "../../../../shared/cache-policy.ts";
 import { bucket } from "@/lib/bucket";
 import { policies, privateNoStore } from "@/lib/http";
@@ -21,8 +21,7 @@ const INLINE_SAFE = [
   "application/pdf",
 ];
 
-function inlineSafe(type: string | undefined): boolean {
-  if (!type) return false;
+function inlineSafe(type: string): boolean {
   const bare = type.split(";")[0].trim().toLowerCase();
   return INLINE_SAFE.some((ok) =>
     ok.endsWith("/") ? bare.startsWith(ok) : bare === ok,
@@ -61,24 +60,17 @@ export const GET: APIRoute = async ({ url, request, cookies, locals }) => {
   }
 
   const headers = new Headers();
-  read.object.writeHttpMetadata(headers);
-  headers.set("etag", read.object.httpEtag);
-  headers.set("last-modified", read.object.uploaded.toUTCString());
+  describe(read.object, headers);
   headers.set("cache-control", isPrivate ? privateNoStore : policies.download);
-  headers.set("accept-ranges", "bytes");
 
   headers.set("content-security-policy", "sandbox");
   headers.set("x-content-type-options", "nosniff");
 
-  if (inlineSafe(headers.get("content-type") ?? undefined)) {
+  if (inlineSafe(headers.get("content-type") ?? "")) {
     headers.set("content-disposition", "inline");
   } else {
     headers.set("content-type", "application/octet-stream");
-    const filename = (decision.key.split("/").pop() || "download").replace(/"/g, "");
-    headers.set(
-      "content-disposition",
-      `attachment; filename="${filename}"`,
-    );
+    headers.set("content-disposition", attachment(decision.key));
   }
 
   if (read.kind === "not-modified") return new Response(null, { status: 304, headers });

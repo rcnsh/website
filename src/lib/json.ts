@@ -1,6 +1,6 @@
 import { privateNoStore, type CachePolicy } from "../../shared/cache-policy.ts";
 
-export type JsonInit = {
+type JsonInit = {
   status?: number;
   policy?: CachePolicy;
   headers?: Record<string, string>;

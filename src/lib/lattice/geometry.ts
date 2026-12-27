@@ -53,7 +53,7 @@ export function placeCover(field: { w: number; h: number }, layout: CoverLayout,
   return { x: field.w - side, y: (field.h - side) / 2, w: side, h: side };
 }
 
-export const COVER_TEXELS_PER_SIDE = 4;
+const COVER_TEXELS_PER_SIDE = 4;
 const COVER_TEXEL_STEP = 16;
 
 export function coverTexels(rect: Rect, cell: number): number {

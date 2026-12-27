@@ -16,12 +16,6 @@ export const OG_COLOR = loadPalette({
 const WIDTH = 1200;
 const HEIGHT = 630;
 
-const FONT_FILES = {
-  sans: "Geist-Regular.ttf",
-  mono: "GeistMono-Regular.ttf",
-  monoBold: "GeistMono-Bold.ttf",
-} as const;
-
 export type Font = {
   name: string;
   data: Buffer;
@@ -35,15 +29,15 @@ export function loadFonts(): Promise<Font[]> {
   fontsPromise ??= (async () => {
     const dir = path.join(process.cwd(), "src/assets/fonts");
     const [sans, mono, monoBold] = await Promise.all(
-      [FONT_FILES.sans, FONT_FILES.mono, FONT_FILES.monoBold].map((file) =>
+      ["Geist-Regular.ttf", "GeistMono-Regular.ttf", "GeistMono-Bold.ttf"].map((file) =>
         readFile(path.join(dir, file)),
       ),
     );
 
     return [
-      { name: "Geist", data: sans!, weight: 400, style: "normal" },
-      { name: "Geist Mono", data: mono!, weight: 400, style: "normal" },
-      { name: "Geist Mono", data: monoBold!, weight: 700, style: "normal" },
+      { name: "Geist", data: sans, weight: 400, style: "normal" },
+      { name: "Geist Mono", data: mono, weight: 400, style: "normal" },
+      { name: "Geist Mono", data: monoBold, weight: 700, style: "normal" },
     ];
   })();
 
@@ -59,26 +53,20 @@ function truncate(text: string, limit: number): string {
   return `${(lastSpace > limit * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-type Node = {
-  type: string;
-  props: { style?: Record<string, unknown>; children?: unknown };
-};
-
-const el = (
+export const el = (
   type: string,
   style: Record<string, unknown>,
   children?: unknown,
-): Node => ({ type, props: { style, children } });
+) => ({ type, props: { style, children } }) as React.ReactElement;
 
 export type OgCard = {
   title: string;
-  description?: string;
-  meta?: string[];
+  description: string;
+  meta: string[];
 };
 
-export async function renderOgImage(card: OgCard): Promise<ArrayBuffer> {
+export async function renderOgImage(card: OgCard): Promise<Buffer> {
   const title = truncate(card.title, 90);
-  const description = card.description ? truncate(card.description, 155) : null;
 
   const svg = await satori(
     el(
@@ -135,18 +123,16 @@ export async function renderOgImage(card: OgCard): Promise<ArrayBuffer> {
               title,
             ),
 
-            description
-              ? el(
-                  "div",
-                  {
-                    marginTop: 26,
-                    fontSize: 27,
-                    lineHeight: 1.5,
-                    color: OG_COLOR.inkDim,
-                  },
-                  description,
-                )
-              : null,
+            el(
+              "div",
+              {
+                marginTop: 26,
+                fontSize: 27,
+                lineHeight: 1.5,
+                color: OG_COLOR.inkDim,
+              },
+              truncate(card.description, 155),
+            ),
           ],
         ),
 
@@ -163,23 +149,16 @@ export async function renderOgImage(card: OgCard): Promise<ArrayBuffer> {
             letterSpacing: "0.02em",
             color: OG_COLOR.inkFaint,
           },
-          (card.meta ?? []).flatMap((part, index) =>
+          card.meta.flatMap((part, index) =>
             index === 0
               ? [el("span", {}, part)]
               : [el("span", {}, "·"), el("span", {}, part)],
           ),
         ),
       ],
-    ) as unknown as React.ReactNode,
+    ),
     { width: WIDTH, height: HEIGHT, fonts: await loadFonts() },
   );
 
-  const png = await sharp(Buffer.from(svg)).png().toBuffer();
-
-  return png.buffer.slice(
-    png.byteOffset,
-    png.byteOffset + png.byteLength,
-  ) as ArrayBuffer;
+  return sharp(Buffer.from(svg)).png().toBuffer();
 }
-
-export const OG_SIZE = { width: WIDTH, height: HEIGHT } as const;

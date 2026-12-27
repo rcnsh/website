@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { WasmBridge } from "@wterm/dom";
 import { cellWidth } from "./cell-width.ts";
 import { LineEditor, parseKeys, printable, toTerminal } from "./line-editor.ts";
 
@@ -70,9 +71,9 @@ describe("parseKeys", () => {
     ]);
   });
 
-  it("reads arrows in both cursor modes, and Home, End and Delete", () => {
+  it("reads arrows, Home, End and Delete", () => {
     assert.deepEqual(
-      parseKeys("\x1b[A\x1bOB\x1b[C\x1b[D\x1b[H\x1bOF\x1b[3~").map((k) => k.type),
+      parseKeys("\x1b[A\x1b[B\x1b[C\x1b[D\x1b[H\x1b[F\x1b[3~").map((k) => k.type),
       ["up", "down", "right", "left", "home", "end", "delete"],
     );
   });
@@ -84,8 +85,9 @@ describe("parseKeys", () => {
     );
   });
 
-  it("treats a lone ESC as Escape and drops unknown sequences", () => {
-    assert.deepEqual(parseKeys("\x1b"), [{ type: "escape" }]);
+  it("drops a lone ESC and unknown sequences", () => {
+    assert.deepEqual(parseKeys("\x1b"), []);
+    assert.deepEqual(parseKeys("\x1bOPa"), [{ type: "text", text: "a" }]);
     assert.deepEqual(parseKeys("\x1b[15~a"), [{ type: "text", text: "a" }]);
   });
 
@@ -281,10 +283,70 @@ describe("LineEditor", () => {
     assert.equal(term.text(), "$ 漢字漢字\nOUT");
   });
 
-  it("keeps surrogate pairs whole", () => {
+  it("moves over and deletes a joined character whole", () => {
+    for (const char of ["🙂", "👍🏽", "🇸🇬", "👨‍👩‍👧", "e\u0301"]) {
+      const { editor } = setup();
+      editor.insert(`a${char}b`);
+      editor.edit({ type: "left" });
+      editor.edit({ type: "left" });
+      assert.equal(editor.caret, 1, char);
+      editor.edit({ type: "delete" });
+      assert.equal(editor.line, "ab", char);
+      editor.insert(char);
+      editor.edit({ type: "backspace" });
+      assert.equal(editor.line, "ab", char);
+    }
+  });
+
+  it("joins a mark or modifier that arrives after its base", () => {
     const { editor } = setup();
-    editor.insert("a🙂");
+    for (const char of "👍🏽e\u0301") editor.insert(char);
     editor.edit({ type: "backspace" });
-    assert.equal(editor.line, "a");
+    assert.equal(editor.line, "👍🏽");
+    editor.edit({ type: "backspace" });
+    assert.ok(editor.empty);
+  });
+});
+
+describe("LineEditor on wterm's own grid", () => {
+  const JOINED = ["👍🏽", "🇸🇬", "🇸", "👨‍👩‍👧", "❤️", "1️⃣", "e\u0301", "कि", "กำ", "한"];
+
+  const setup = async (cols: number) => {
+    const term = await WasmBridge.load();
+    term.init(cols, 24);
+    const editor = new LineEditor(() => cols);
+    const cell = (row: number, col: number) => {
+      const { char } = term.getCell(row, col);
+      return char ? String.fromCodePoint(char) : "";
+    };
+    const row = (index: number) =>
+      Array.from({ length: cols }, (_, col) => cell(index, col)).join("").trimEnd();
+    return { term, editor, row };
+  };
+
+  it("puts the caret where the text ends, in a row and across its last column", async () => {
+    for (const char of JOINED) {
+      for (const text of [`${char}abc`, `abcdefg${char}x`]) {
+        const { term, editor } = await setup(10);
+        term.writeString(`$ ${text}`);
+        const { row, col } = term.getCursor();
+        term.init(10, 24);
+        term.writeString(editor.begin("$ ", 2));
+        term.writeString(editor.insert(text));
+        const cursor = term.getCursor();
+        assert.deepEqual([cursor.row, cursor.col], [row, col], text);
+      }
+    }
+  });
+
+  it("leaves the output above alone when a line of joined emoji fills a row", async () => {
+    for (const char of ["👍🏽", "🇸🇬", "👨‍👩‍👧"]) {
+      const { term, editor, row } = await setup(40);
+      term.writeString("OUTPUT ONE\r\nOUTPUT TWO\r\n");
+      term.writeString(editor.begin("$ ", 2));
+      for (let i = 0; i < 30; i += 1) term.writeString(editor.insert(char));
+      assert.equal(row(0), "OUTPUT ONE", char);
+      assert.equal(row(1), "OUTPUT TWO", char);
+    }
   });
 });

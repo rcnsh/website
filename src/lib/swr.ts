@@ -1,4 +1,4 @@
-import { coalesce } from "./coalesce.ts";
+import { coalesce, forget } from "./coalesce.ts";
 
 type Entry<T> = { v: T; t: number };
 
@@ -16,7 +16,7 @@ export type CacheDeps = {
 
 export const STALE_GRACE_SECONDS = 60 * 60 * 24 * 30;
 
-export type CacheOptions = {
+type CacheOptions = {
   maxStaleSeconds?: number;
 };
 
@@ -31,6 +31,8 @@ function isEntry<T>(value: unknown): value is Entry<T> {
 }
 
 export function createCache({ store, now, waitUntil }: CacheDeps) {
+  const generations = new Map<string, number>();
+
   async function cached<T>(
     key: string,
     freshForSeconds: number,
@@ -40,13 +42,20 @@ export function createCache({ store, now, waitUntil }: CacheDeps) {
     const kv = store();
     if (!kv) return coalesce(key, loader);
 
-    const write = async (value: T) => {
+    const load = async (): Promise<T> => {
+      const generation = generations.get(key);
+      const superseded = () => generations.get(key) !== generation;
+
+      const value = await coalesce(key, loader);
+      if (superseded()) return value;
       try {
         await kv.put(key, JSON.stringify({ v: value, t: now() } satisfies Entry<T>), {
           expirationTtl: freshForSeconds + STALE_GRACE_SECONDS,
         });
+        if (superseded()) await kv.delete(key);
       } catch {
       }
+      return value;
     };
 
     let hit: unknown = null;
@@ -60,9 +69,7 @@ export function createCache({ store, now, waitUntil }: CacheDeps) {
 
       if (age >= maxStaleSeconds * 1000) {
         try {
-          const value = await coalesce(key, loader);
-          await write(value);
-          return value;
+          return await load();
         } catch (error) {
           console.error(`[cache] refresh of expired ${key} failed, serving stale`, error);
           return hit.v;
@@ -70,11 +77,9 @@ export function createCache({ store, now, waitUntil }: CacheDeps) {
       }
 
       if (age >= freshForSeconds * 1000) {
-        const refresh = coalesce(key, loader)
-          .then(write)
-          .catch((error) => {
-            console.error(`[cache] background refresh failed for ${key}`, error);
-          });
+        const refresh = load().catch((error) => {
+          console.error(`[cache] background refresh failed for ${key}`, error);
+        });
 
         try {
           waitUntil(refresh);
@@ -85,12 +90,15 @@ export function createCache({ store, now, waitUntil }: CacheDeps) {
       return hit.v;
     }
 
-    const value = await coalesce(key, loader);
-    await write(value);
-    return value;
+    return load();
   }
 
   async function invalidate(...keys: string[]): Promise<void> {
+    for (const key of keys) {
+      generations.set(key, (generations.get(key) ?? 0) + 1);
+      forget(key);
+    }
+
     const kv = store();
     if (!kv) return;
 

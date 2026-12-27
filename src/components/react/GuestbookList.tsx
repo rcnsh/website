@@ -124,7 +124,7 @@ export default function GuestbookList({ initial, initialCursor }: Props) {
                   @{entry.username}
                 </a>
                 <span aria-hidden="true">·</span>
-                <time dateTime={posted.toISOString()} className="shrink-0">
+                <time dateTime={posted.toISOString()} className="shrink-0" suppressHydrationWarning>
                   {relativeTime(posted)}
                 </time>
                 {mine && (

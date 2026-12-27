@@ -36,7 +36,6 @@ const { n, label, id, link, col } = Astro.props;
 
 <style>
   .ledger-section {
-    position: relative;
     display: grid;
     grid-template-columns: 11rem minmax(0, 1fr);
     align-content: start;
@@ -47,8 +46,6 @@ const { n, label, id, link, col } = Astro.props;
 
   .ledger-section:first-child {
     border-top-color: var(--color-line);
-  }
-  .ledger-section:first-child {
     background: linear-gradient(120deg, var(--color-brand) calc(100% - 2px), transparent calc(100% - 2px)) no-repeat
       0 -1px / 26px 3px;
   }

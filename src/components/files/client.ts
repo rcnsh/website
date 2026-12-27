@@ -1,7 +1,7 @@
 import type { MediaMeta } from "@/lib/media-meta";
-import { publicUrl, thumbKey, type ThumbKind, type ThumbSet } from "@/lib/thumbs";
+import { publicUrl, thumbKey, type ThumbKind, type ThumbSet } from "../../lib/thumbs.ts";
 
-export type Meta = MediaMeta & { size?: number; uploaded?: number; thumbs?: ThumbSet };
+export type Meta = MediaMeta & { uploaded: number; thumbs: ThumbSet };
 
 export const loadPreview = () => import("@/lib/media-preview");
 
@@ -33,11 +33,10 @@ export async function fetchJson(url: string): Promise<unknown> {
   return response.json();
 }
 
-export function thumbUrl(base: string, key: string, kind: ThumbKind): string | null {
+export function thumbUrl(base: string, key: string, kind: ThumbKind, uploaded: number): string | null {
   const target = base ? thumbKey(key, kind) : null;
-  return target ? publicUrl(base, target) : null;
+  return target ? `${publicUrl(base, target)}?v=${uploaded}` : null;
 }
-
 
 export function queue(limit: number) {
   let running = 0;
@@ -47,14 +46,9 @@ export function queue(limit: number) {
     const start = waiting.shift();
     if (start) start();
   };
-  return function run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  return function run<T>(task: () => Promise<T>): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const start = () => {
-        if (signal?.aborted) {
-          reject(signal.reason);
-          next();
-          return;
-        }
         running++;
         task()
           .then(resolve, reject)

@@ -20,16 +20,13 @@ function artwork(
 const TRACK_ART = 128;
 const ARTIST_ART = 320;
 
-const artistSchema = z.object({
-  name: z.string(),
-  external_urls: z.object({ spotify: z.string() }).optional(),
-});
+const linksSchema = z.object({ spotify: z.string().optional() }).optional();
 
 const trackSchema = z.object({
   name: z.string(),
   duration_ms: z.number().optional(),
-  external_urls: z.object({ spotify: z.string() }).optional(),
-  artists: z.array(artistSchema).default([]),
+  external_urls: linksSchema,
+  artists: z.array(z.object({ name: z.string() })).default([]),
   album: z
     .object({
       name: z.string().optional(),
@@ -55,20 +52,11 @@ export type Artist = {
 
 export type NowPlaying =
   | { isPlaying: false }
-  | {
-      isPlaying: true;
-      title: string;
-      artists: string;
-      album: string | null;
-      image: string | null;
-      url: string | null;
-      progressMs: number;
-      durationMs: number;
-    };
+  | (Track & { isPlaying: true; progressMs: number; durationMs: number });
 
 export type TimeRange = "short_term" | "medium_term" | "long_term";
 
-export const TOP_FRESHNESS: Record<TimeRange, number> = {
+const TOP_FRESHNESS: Record<TimeRange, number> = {
   short_term: 60 * 60,
   medium_term: 60 * 60 * 6,
   long_term: 60 * 60 * 24,
@@ -102,18 +90,14 @@ export const nowPlaying = (): Read<NowPlaying> => ({
       const track = normaliseTrack(playing.item);
       return {
         isPlaying: true,
-        title: track.title,
-        artists: track.artists,
-        album: track.album,
-        image: track.image,
-        url: track.url,
+        ...track,
         progressMs: playing.progress_ms ?? 0,
         durationMs: track.durationMs ?? 0,
       };
     }),
 });
 
-export type RecentTrack = Track & { playedAt: string };
+export type RecentTrack = Omit<Track, "durationMs"> & { playedAt: string };
 
 export const lastPlayed = (): Read<RecentTrack | null> => ({
   path: "/api/recently-played?limit=1",
@@ -140,7 +124,7 @@ export const top = (range: TimeRange, limit: number): Read<{ tracks: Track[]; ar
               z.object({
                 name: z.string(),
                 images: imageSchema,
-                external_urls: z.object({ spotify: z.string() }).optional(),
+                external_urls: linksSchema,
               }),
             )
             .default([]),
@@ -162,7 +146,6 @@ const playRowSchema = z.object({
   played_at_ms: z.number(),
   track_id: z.string(),
   track_name: z.string().nullish(),
-  duration_ms: z.number().nullish(),
   album_name: z.string().nullish(),
   image_url: z.string().nullish(),
   artists: z.string().nullish(),
@@ -178,9 +161,9 @@ const playRowSchema = z.object({
 
 const PUBLIC_CONTEXTS = new Set(["album", "artist"]);
 
-export type Credit = { id: string | null; name: string; url: string | null };
+type Credit = { id: string | null; name: string; url: string | null };
 
-export type StoredPlay = RecentTrack & {
+type StoredPlay = RecentTrack & {
   credits: Credit[];
   playNumber: number | null;
   firstPlay: boolean;
@@ -198,7 +181,6 @@ export const recentPlays = (limit: number): Read<StoredPlay[]> => ({
         album: row.album_name ?? null,
         image: row.image_url ?? null,
         url: `https://open.spotify.com/track/${row.track_id}`,
-        durationMs: row.duration_ms ?? null,
         playedAt: new Date(row.played_at_ms).toISOString(),
         credits: row.artist_list.map((artist) => ({
           id: artist.id ?? null,
@@ -211,7 +193,7 @@ export const recentPlays = (limit: number): Read<StoredPlay[]> => ({
       })),
     ),
   cache: {
-    key: `recent:v5:${limit}`,
+    key: `recent:v6:${limit}`,
     freshForSeconds: 60 * 5,
     maxStaleSeconds: 60 * 60 * 6,
   },

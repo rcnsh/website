@@ -15,14 +15,6 @@ export const postHref = (post: Post) => `/blog/${post.id}`;
 
 export const postOgHref = (post: Post) => `/og/blog/${post.id}.png`;
 
-const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-export const formatDate = (date: Date) => DATE_FORMAT.format(date);
-
 export const isoDate = (date: Date) => date.toISOString().slice(0, 10);
 
-export { readingTime } from "./utils";
+export { formatDate, readingTime } from "./utils";

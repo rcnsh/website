@@ -4,14 +4,14 @@ export function coalesce<T>(key: string, loader: () => Promise<T>): Promise<T> {
   const existing = inFlight.get(key) as Promise<T> | undefined;
   if (existing) return existing;
 
-  const run = loader().finally(() => {
-    inFlight.delete(key);
+  const run: Promise<T> = loader().finally(() => {
+    if (inFlight.get(key) === run) inFlight.delete(key);
   });
 
   inFlight.set(key, run);
   return run;
 }
 
-export function inFlightCount(): number {
-  return inFlight.size;
+export function forget(key: string): void {
+  inFlight.delete(key);
 }

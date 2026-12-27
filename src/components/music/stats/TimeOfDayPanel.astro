@@ -7,10 +7,10 @@ import {
   hourLabel,
   linePath,
   monthLabel,
+  nightShare,
   niceShareMax,
   peakHour,
   percent,
-  shareBetween,
 } from "@/lib/music-stats-view";
 
 interface Props {
@@ -31,7 +31,7 @@ const lines = eras.flatMap((era) =>
           hours: era.hour_share,
           ...eraStyle(era.key),
           peak: peakHour(era.hour_share),
-          night: shareBetween(era.hour_share, 0, 6),
+          night: nightShare(era.hour_share),
         },
       ]
     : [],
@@ -61,7 +61,7 @@ const ticks = [0, 6, 12, 18, 23];
           <line x1="1" x2="15" y1="2" y2="2" stroke={era.colour} stroke-width="2" stroke-linecap="round" stroke-dasharray={era.dash} />
         </svg>
         {era.label}
-        <span class="text-ink-dim">
+        <span>
           {monthLabel(era.from)}–{era.to ? monthLabel(era.to) : "now"}
         </span>
       </li>
@@ -83,7 +83,7 @@ const ticks = [0, 6, 12, 18, 23];
       {Array.from({ length: 24 }, (_, hour) => (
         <i
           class="block hover:bg-[color-mix(in_oklab,var(--color-ink)_6%,transparent)]"
-          data-tip={`${hourLabel(hour)} · ${lines.map((era) => `${era.label} ${percent(era.hours[hour] ?? 0)}`).join(" · ")}`}
+          data-tip={`${hourLabel(hour)} · ${lines.map((era) => `${era.label} ${percent(era.hours[hour])}`).join(" · ")}`}
         />
       ))}
     </div>

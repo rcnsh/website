@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { parsePost, postInput, serialisePost } from "./post-source.ts";
-import { isSlug, slugify } from "./post-slug.ts";
+import { isSlug, slugify, slugProblem } from "./post-slug.ts";
 
 describe("post source", () => {
   test("round-trips through serialise and parse", () => {
@@ -51,5 +51,12 @@ describe("post source", () => {
     assert.ok(!isSlug("../etc"));
     assert.ok(!isSlug("a--b"));
     assert.ok(!isSlug(""));
+  });
+
+  test("a refused slug says what is wrong with it", () => {
+    assert.match(slugProblem("edit") ?? "", /reserved/);
+    assert.match(slugProblem("a".repeat(81)) ?? "", /at most 80/);
+    assert.match(slugProblem("a--b") ?? "", /single hyphens/);
+    assert.equal(slugProblem("a".repeat(80)), null);
   });
 });

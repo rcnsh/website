@@ -1,17 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { slugify } from "@/lib/post-slug";
-
-type Post = {
-  slug: string;
-  sha: string | null;
-  title: string;
-  description: string;
-  pubDate: string;
-  updatedDate: string | null;
-  draft: boolean;
-  body: string;
-};
+import { afterSave, type EditedPost } from "@/lib/post-save";
+import { SLUG_MAX, slugify } from "@/lib/post-slug";
 
 type Status =
   | { kind: "idle" }
@@ -34,13 +24,15 @@ type Render = (markdown: string) => string;
 
 const FORM_ID = "post-editor";
 
-export default function PostEditor({ initial }: { initial: Post }) {
+export default function PostEditor({ initial }: { initial: EditedPost }) {
   const [post, setPost] = useState(initial);
-  const [slugTouched, setSlugTouched] = useState(initial.sha !== null);
-  const [dirty, setDirty] = useState(false);
+  const [saved, setSaved] = useState(initial);
+  const [slugTouched, setSlugTouched] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const form = useRef<HTMLFormElement>(null);
   const isNew = post.sha === null;
+  const dirty = post !== saved;
+  const saving = status.kind === "saving";
   const [view, setView] = useState<View>("split");
   const [render, setRender] = useState<Render | null>(null);
   const [renderFailed, setRenderFailed] = useState(false);
@@ -55,14 +47,13 @@ export default function PostEditor({ initial }: { initial: Post }) {
       .catch(() => setRenderFailed(true));
   }, [showsPreview, render]);
 
-  const update = (patch: Partial<Post>) => {
+  const update = (patch: Partial<EditedPost>) => {
     setPost((current) => {
       const next = { ...current, ...patch };
-      if (isNew && !slugTouched && patch.title !== undefined) next.slug = slugify(patch.title);
+      if (current.sha === null && !slugTouched && patch.title !== undefined) next.slug = slugify(patch.title);
       return next;
     });
-    setDirty(true);
-    if (status.kind !== "saving") setStatus({ kind: "idle" });
+    if (!saving) setStatus({ kind: "idle" });
   };
 
   useEffect(() => {
@@ -84,7 +75,7 @@ export default function PostEditor({ initial }: { initial: Post }) {
   }, []);
 
   async function save() {
-    if (status.kind === "saving") return;
+    if (saving) return;
     setStatus({ kind: "saving" });
 
     try {
@@ -99,18 +90,18 @@ export default function PostEditor({ initial }: { initial: Post }) {
         error?: string;
       };
 
-      if (!response.ok || !result.sha) {
+      if (!response.ok || !result.sha || !result.commitUrl) {
         setStatus({ kind: "error", message: result.error ?? `Save failed (${response.status})` });
         return;
       }
 
-      setPost((current) => ({ ...current, sha: result.sha ?? null }));
-      setSlugTouched(true);
-      setDirty(false);
-      setStatus({ kind: "saved", commitUrl: result.commitUrl ?? "" });
+      const committed = { ...post, sha: result.sha };
+      setSaved(committed);
+      setPost((current) => afterSave(current, post, committed));
+      setStatus({ kind: "saved", commitUrl: result.commitUrl });
       if (isNew) history.replaceState(null, "", `/blog/edit?post=${encodeURIComponent(post.slug)}`);
     } catch {
-      setStatus({ kind: "error", message: "Network error. Nothing was saved." });
+      setStatus({ kind: "error", message: "Network error. The commit may have landed, so check GitHub before saving again." });
     }
   }
 
@@ -144,7 +135,8 @@ export default function PostEditor({ initial }: { initial: Post }) {
               id="pe-slug"
               form={FORM_ID}
               required
-              readOnly={!isNew}
+              readOnly={!isNew || saving}
+              maxLength={SLUG_MAX}
               pattern="_?[a-z0-9]+(-[a-z0-9]+)*"
               value={post.slug}
               onChange={(e) => {
@@ -235,7 +227,6 @@ export default function PostEditor({ initial }: { initial: Post }) {
               value={post.body}
               onChange={(e) => update({ body: e.target.value })}
               spellCheck
-              rows={28}
               hidden={view === "preview"}
               className={cn(
                 field,
@@ -279,10 +270,10 @@ export default function PostEditor({ initial }: { initial: Post }) {
           <button
             type="submit"
             form={FORM_ID}
-            disabled={status.kind === "saving"}
+            disabled={saving}
             className="inline-flex h-[34px] shrink-0 items-center rounded-[6px] border border-ink bg-ink px-3.5 text-[0.84375rem] font-medium text-(color:--color-base) press hover:bg-white disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-ink"
           >
-            {status.kind === "saving" ? "Committing…" : isNew ? "Create post" : "Save"}
+            {saving ? "Committing…" : isNew ? "Create post" : "Save"}
           </button>
           <span className="font-mono text-[11px] text-ink-faint">
             commits to main · live after the deploy (~2 min)
@@ -290,17 +281,13 @@ export default function PostEditor({ initial }: { initial: Post }) {
 
           <p role="status" className="basis-full text-[0.84375rem] sm:ml-auto sm:basis-auto">
             {status.kind === "error" && <span className="text-bad">{status.message}</span>}
-            {status.kind === "saved" && (
+            {status.kind === "saved" && !dirty && (
               <span className="text-ok">
                 Committed
-                {status.commitUrl && (
-                  <>
-                    {" · "}
-                    <a href={status.commitUrl} className="underline underline-offset-[3px]">
-                      view on GitHub
-                    </a>
-                  </>
-                )}
+                {" · "}
+                <a href={status.commitUrl} className="underline underline-offset-[3px]">
+                  view on GitHub
+                </a>
                 {!post.draft && (
                   <>
                     {" · "}
@@ -311,7 +298,9 @@ export default function PostEditor({ initial }: { initial: Post }) {
                 )}
               </span>
             )}
-            {status.kind === "idle" && dirty && <span className="text-ink-faint">Unsaved changes</span>}
+            {dirty && (status.kind === "idle" || status.kind === "saved") && (
+              <span className="text-ink-faint">Unsaved changes</span>
+            )}
           </p>
         </div>
       </div>

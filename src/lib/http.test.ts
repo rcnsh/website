@@ -5,28 +5,15 @@ import { join } from "node:path";
 import { islandPolicy, json, LIVE_ISLANDS, policies, privateJson } from "./http.ts";
 
 test("each route's policy", () => {
-  assert.deepEqual(
-    {
-      nowPlaying: policies.nowPlaying,
-      nowSvg: policies.nowSvg,
-      files: policies.files,
-      guestbookList: policies.guestbookList,
-      download: policies.download,
-      thumbObject: policies.thumbObject,
-      shellFs: policies.shellFs,
-      top: policies.top,
-    },
-    {
-      nowPlaying: "public, max-age=10",
-      nowSvg: "public, max-age=30, stale-while-revalidate=60",
-      files: "public, max-age=60",
-      guestbookList: "public, max-age=60",
-      download: "public, max-age=3600",
-      thumbObject: "public, max-age=86400",
-      shellFs: "public, max-age=3600",
-      top: "public, max-age=900",
-    },
-  );
+  assert.deepEqual(policies, {
+    nowPlaying: "public, max-age=10",
+    nowSvg: "public, max-age=30, stale-while-revalidate=60",
+    files: "public, max-age=60",
+    guestbookList: "public, max-age=60",
+    download: "public, max-age=3600",
+    thumbObject: "public, max-age=86400",
+    top: "public, max-age=900",
+  });
 });
 
 test("json sets a cache-control only when given a policy", async () => {
@@ -49,10 +36,15 @@ test("privateJson is never cacheable", () => {
 });
 
 test("the guestbook's live islands are never cached; the rest share one policy", () => {
-  assert.equal(islandPolicy("/_server-islands/GuestbookTotals"), "no-store");
-  assert.equal(islandPolicy("/_server-islands/GuestbookEntries"), "no-store");
-  assert.equal(islandPolicy("/_server-islands/GuestbookMapIsland"), "public, max-age=60, s-maxage=300, stale-while-revalidate=3600");
-  assert.equal(islandPolicy("/_server-islands/GuestbookCountries"), "no-store");
+  assert.equal(islandPolicy("/_server-islands/GuestbookTotals", true), "no-store");
+  assert.equal(islandPolicy("/_server-islands/GuestbookEntries", true), "no-store");
+  assert.equal(islandPolicy("/_server-islands/GuestbookMapIsland", true), "public, max-age=60, s-maxage=300, stale-while-revalidate=3600");
+  assert.equal(islandPolicy("/_server-islands/GuestbookCountries", true), "no-store");
+});
+
+test("a failed island is never cached, whichever island it is", () => {
+  assert.equal(islandPolicy("/_server-islands/Stats", false), "no-store");
+  assert.equal(islandPolicy("/_server-islands/GuestbookTotals", false), "no-store");
 });
 
 test("each live island is a deferred import of the guestbook under that name", async () => {

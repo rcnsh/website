@@ -11,8 +11,6 @@ export interface Comment {
 const DIRECTIVE =
   /^(\/\/\/\s*<reference|-->\s*statement-breakpoint|\/(\/|\*\*?)\s*(@ts-(expect-error|ignore|nocheck|check)|biome-ignore|@jsx|@vite-ignore|glsl\s*\*\/|[#@]__(PURE|NO_SIDE_EFFECTS)__|prettier-ignore|#(region|endregion)))/;
 
-export const isDirective = (text: string) => DIRECTIVE.test(text.trim());
-
 interface Range {
   start: number;
   end: number;
@@ -22,6 +20,7 @@ interface Syntax {
   line: string[];
   block: boolean;
   quotes: string;
+  escapes?: boolean;
 }
 
 function scan(source: string, syntax: Syntax, from = 0, to = source.length): Range[] {
@@ -30,7 +29,7 @@ function scan(source: string, syntax: Syntax, from = 0, to = source.length): Ran
   for (let i = from; i < to; i++) {
     const c = source[i];
     if (quote) {
-      if (c === "\\") i++;
+      if (syntax.escapes && c === "\\") i++;
       else if (c === quote) quote = "";
       continue;
     }
@@ -50,7 +49,7 @@ function scan(source: string, syntax: Syntax, from = 0, to = source.length): Ran
   return out;
 }
 
-const CSS: Syntax = { line: [], block: true, quotes: `"'` };
+const CSS: Syntax = { line: [], block: true, quotes: `"'`, escapes: true };
 const SQL: Syntax = { line: ["--"], block: true, quotes: `"'` };
 const GLSL: Syntax = { line: ["//"], block: true, quotes: "" };
 
@@ -111,7 +110,7 @@ function tsRanges(source: string, jsx: boolean): Range[] {
     if (node.kind < ts.SyntaxKind.FirstNode && node.kind !== ts.SyntaxKind.SyntaxList) {
       return;
     }
-    for (const child of node.getChildren(file)) visit(child);
+    for (const child of node.getChildren(file)) if (!ts.isJSDoc(child)) visit(child);
   };
   visit(file);
   return [...seen.values()].filter(
@@ -406,5 +405,5 @@ export function findComments(source: string, kind: Kind): Comment[] {
         ownLines,
       };
     })
-    .filter((c) => !isDirective(c.text));
+    .filter((c) => !DIRECTIVE.test(c.text.trim()));
 }

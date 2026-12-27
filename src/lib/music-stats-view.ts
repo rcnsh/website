@@ -1,7 +1,7 @@
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function splitMonth(value: string): { year: string; month: string } {
-  const [year = "", m = "1"] = value.split("-");
+  const [year, m] = value.split("-");
   return { year, month: MONTHS[Number(m) - 1] ?? "" };
 }
 
@@ -43,27 +43,23 @@ export function spotifyUrl(kind: "track" | "artist", id: string | null | undefin
   return `https://open.spotify.com/${kind}/${id}`;
 }
 
-export function cover(url: string | null, size: 64 | 300): string | null {
-  if (!url) return null;
-  const rendition = size === 64 ? "ab67616d00004851" : "ab67616d00001e02";
-  return url.replace("ab67616d0000b273", rendition);
+export function cover(url: string | null): string | null {
+  return url?.replace("ab67616d0000b273", "ab67616d00004851") ?? null;
 }
 
 export function linePath(values: number[], width: number, height: number, max: number): string {
-  if (values.length === 0) return "";
-  const step = values.length > 1 ? width / (values.length - 1) : 0;
+  const step = width / (values.length - 1);
   return values
     .map((value, i) => {
       const x = (i * step).toFixed(1);
-      const y = (height - (max > 0 ? (value / max) * height : 0)).toFixed(1);
+      const y = (height - (value / max) * height).toFixed(1);
       return `${i === 0 ? "M" : "L"}${x} ${y}`;
     })
     .join(" ");
 }
 
 export function heatLevel(value: number, max: number): number {
-  if (max <= 0 || value <= 0) return 0;
-  return Math.sqrt(Math.min(value, max) / max);
+  return max > 0 ? Math.sqrt(value / max) : 0;
 }
 
 export function niceShareMax(value: number): number {
@@ -77,17 +73,28 @@ export function hourLabel(hour: number): string {
 }
 
 export function peakHour(shares: number[]): number {
-  let best = 0;
-  shares.forEach((value, hour) => {
-    if (value > (shares[best] ?? 0)) best = hour;
-  });
-  return best;
+  return shares.indexOf(Math.max(...shares));
 }
 
-export function shareBetween(shares: number[], from: number, to: number): number {
-  let sum = 0;
-  for (let h = from; h !== to; h = (h + 1) % 24) sum += shares[h] ?? 0;
-  return sum;
+export function nightShare(shares: number[]): number {
+  return shares.slice(0, 6).reduce((sum, share) => sum + share, 0);
+}
+
+type Streak = { days: number | null; weeks: number };
+
+export function streakDays(streak: Streak): number {
+  return streak.days ?? streak.weeks * 7;
+}
+
+export function streakLabel(streak: Streak): string {
+  if (streak.days !== null) return plural(streak.days, "day");
+  return streak.weeks ? `${plural(streak.weeks, "week")}+` : "under a week";
+}
+
+export function streakShares(streaks: Streak[]): number[] {
+  const lengths = streaks.map(streakDays);
+  const max = Math.max(1, ...lengths);
+  return lengths.map((days) => days / max);
 }
 
 export const ERA_STYLE = {
@@ -99,7 +106,7 @@ export function eraStyle(key: string): { colour: string; dash: string | undefine
   return Object.hasOwn(ERA_STYLE, key) ? ERA_STYLE[key as keyof typeof ERA_STYLE] : { colour: "var(--color-ink-dim)", dash: undefined };
 }
 
-export const FIRST_STATS_YEAR = 2020;
+const FIRST_STATS_YEAR = 2020;
 
 export function statsYears(now: Date): string[] {
   const years: string[] = [];

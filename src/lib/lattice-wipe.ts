@@ -1,12 +1,8 @@
+import { fullScreenProgram, rgb } from "./lattice/program.ts";
+
 const SIDE = 16;
 export const COVER_CLOSE_MS = 260;
 const COVER_OPEN_MS = 460;
-
-const VERTEX = `
-attribute vec2 aCorner;
-void main() {
-  gl_Position = vec4(aCorner, 0.0, 1.0);
-}`;
 
 const FRAGMENT = `
 precision highp float;
@@ -33,12 +29,8 @@ void main() {
   gl_FragColor = vec4(uGround, 1.0);
 }`;
 
-function rgb(hex: string): [number, number, number] {
-  const value = Number.parseInt(hex.trim().replace("#", ""), 16);
-  return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
-}
-
-export interface LatticeCover {
+interface LatticeCover {
+  ready: () => boolean;
   close: () => void;
   open: () => void;
   clear: () => void;
@@ -49,28 +41,15 @@ export function latticeCover(): LatticeCover | null {
   const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: true });
   if (!gl) return null;
 
-  const program = gl.createProgram();
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
-  ] as const) {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram, not a React hook.
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const corner = gl.getAttribLocation(program, "aCorner");
-  gl.enableVertexAttribArray(corner);
-  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-  const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const at = { height: uniform("uHeight"), side: uniform("uSide"), covered: uniform("uCovered"), ground: uniform("uGround") };
+  const build = () => {
+    const program = fullScreenProgram(gl, FRAGMENT);
+    if (!program) return null;
+    const uniform = (name: string) => gl.getUniformLocation(program, name);
+    return { height: uniform("uHeight"), side: uniform("uSide"), covered: uniform("uCovered"), ground: uniform("uGround") };
+  };
+  const built = build();
+  if (!built) return null;
+  let at = built;
 
   canvas.setAttribute("aria-hidden", "true");
   Object.assign(canvas.style, {
@@ -90,7 +69,7 @@ export function latticeCover(): LatticeCover | null {
 
   const show = () => {
     canvas.style.display = "block";
-    const scale = Math.min(devicePixelRatio || 1, 2);
+    const scale = Math.min(devicePixelRatio, 2);
     const box = canvas.getBoundingClientRect();
     canvas.width = Math.round(box.width * scale);
     canvas.height = Math.round(box.height * scale);
@@ -103,9 +82,8 @@ export function latticeCover(): LatticeCover | null {
   const draw = (share: number) => {
     covered = share;
     gl.uniform1f(at.covered, share);
-    gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
   const clear = () => {
@@ -129,5 +107,16 @@ export function latticeCover(): LatticeCover | null {
     frame = requestAnimationFrame(step);
   };
 
-  return { close: () => run(COVER_CLOSE_MS, true), open: () => run(COVER_OPEN_MS, false), clear };
+  canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
+  canvas.addEventListener("webglcontextrestored", () => {
+    clear();
+    at = build() ?? at;
+  });
+
+  return {
+    ready: () => !gl.isContextLost(),
+    close: () => run(COVER_CLOSE_MS, true),
+    open: () => run(COVER_OPEN_MS, false),
+    clear,
+  };
 }

@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { APIRoute } from "astro";
-import { getSession, type SessionUser } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
 import { forbidden, sameOrigin } from "@/lib/csrf";
 import { invalidate } from "@/lib/guestbook";
@@ -10,27 +10,31 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
   if (!sameOrigin(request, url.origin)) return forbidden();
 
-  let session: SessionUser | null;
   let id: number;
   try {
-    session = await getSession(cookies);
     id = Number((await request.formData()).get("id"));
   } catch {
     return redirect("/guestbook", 302);
   }
-  if (!session || !Number.isInteger(id)) return redirect("/guestbook", 302);
 
-  const db = getDb();
+  let removed: { id: number; createdAt: Date } | undefined;
+  try {
+    const session = await getSession(cookies);
+    if (!session || !Number.isInteger(id)) return redirect("/guestbook", 302);
 
-  const [removed] = await db
-    .delete(schema.guestbook)
-    .where(
-      and(
-        eq(schema.guestbook.id, id),
-        eq(schema.guestbook.githubId, session.githubId),
-      ),
-    )
-    .returning({ id: schema.guestbook.id, createdAt: schema.guestbook.createdAt });
+    [removed] = await getDb()
+      .delete(schema.guestbook)
+      .where(
+        and(
+          eq(schema.guestbook.id, id),
+          eq(schema.guestbook.githubId, session.githubId),
+        ),
+      )
+      .returning({ id: schema.guestbook.id, createdAt: schema.guestbook.createdAt });
+  } catch (error) {
+    console.error("[guestbook] delete failed", error);
+    return redirect("/guestbook?error=delete#gb-sign", 302);
+  }
 
   if (removed) {
     await invalidate(url.origin, {

@@ -1,5 +1,6 @@
 ---
 import Layout from "@/layouts/Layout.astro";
+import PageBand from "@/components/PageBand.astro";
 import NowPlaying from "@/components/react/NowPlaying";
 import TopMusic from "@/components/widgets/TopMusic.astro";
 import RecentTracks from "@/components/widgets/RecentTracks.astro";
@@ -17,24 +18,7 @@ const profileUrl = `https://open.spotify.com/user/${site.spotifyUser}`;
   image={pageOgHref("music")}
 >
   <div class="bento max-sm:gap-2.5">
-    <section data-lattice="cover"
-      class="page-band animate-rise"
-      aria-labelledby="music-title"
-    >
-      <nav
-        aria-label="Breadcrumb"
-        class="flex items-center gap-1.5 font-mono text-[11.5px] text-ink-faint"
-      >
-        <a href="/" class="transition-colors hover:text-ink">{site.name}</a>
-        <span class="text-line-strong" aria-hidden="true">/</span>
-        <span aria-current="page">music</span>
-      </nav>
-      <h1
-        id="music-title"
-        class="display-face mt-5 text-[2.4rem] text-ink sm:mt-[26px] sm:text-[clamp(2.25rem,4vw,3rem)]"
-      >
-        {page.title}
-      </h1>
+    <PageBand title={page.title} current="music" lattice="cover">
       <div data-lattice-foot class="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-5 font-mono text-xs sm:pt-[22px]">
         <a href="/music/stats" class="text-ink-dim transition-colors hover:text-brand-alt">
           Listening stats →
@@ -49,7 +33,7 @@ const profileUrl = `https://open.spotify.com/user/${site.spotifyUser}`;
           Spotify profile ↗
         </a>
       </div>
-    </section>
+    </PageBand>
 
     <section
       class="tile col-span-12 flex animate-rise flex-col p-[18px] [animation-delay:30ms] sm:p-[22px]"
