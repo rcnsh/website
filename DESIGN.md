@@ -42,7 +42,7 @@ Screenshot:  the name at full size against the cover in triangles
 
 ## Driver
 
-One module, `src/lib/lattice/field.ts`, one sticky canvas behind every page. A
+One module, `src/lib/lattice/field.ts`, one canvas behind every page, scrolled with it. A
 page marks one element `data-lattice` and says what to draw there:
 
 | Value | Picture | Used by |

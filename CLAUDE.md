@@ -494,10 +494,15 @@ never injects it again. The same holds for any lazily loaded module's CSS.
 **One canvas behind every page draws on the mark's triangle grid**
 (`src/components/Lattice.astro`, `src/lib/lattice/field.ts`; the why is in
 `DESIGN.md`). It is persisted across soft navigations, so its script runs once
-per document and rebinds on `astro:after-swap`. It is sticky, not fixed, and
-must stay a direct child of `<body>`: a macOS rubber-band bounce moves the
-page and its sticky header but leaves fixed elements behind, so a fixed
-canvas slides off the page it draws. A page opts in with
+per document and rebinds on `astro:after-swap`. It sits in `.lattice`, an absolute
+sheet over the whole of `<body>` (which is `relative` for it), so the browser
+scrolls the canvas and the text together. A canvas pinned to the viewport,
+sticky or fixed, is redrawn into place a frame or more late, since scrolling
+does not wait for the main thread, and its art slides against the text. The
+canvas is the viewport plus `OVERSCAN` of it above and below, and `canvasTop`
+(`geometry.ts`, tested) moves it only when that spare room runs low, in the
+same frame as the redraw. Everything handed to the shader is in canvas px, not
+viewport px. The sheet clips, so the canvas never lengthens a page. A page opts in with
 `data-lattice` on one element (`cover`, `mark`, `text:…` or `svg:<selector>`),
 and that element must have no background of its own: the canvas is under the
 page, so a fill hides it. `page-band` and `page-hero` are transparent for this
@@ -512,7 +517,7 @@ would scramble (the contribution graph) takes `data-lattice-quiet`: the
 shader draws nothing inside it, a field's picture included, and the
 pointer's light thins out over half its reach as the pointer, or a
 triangle, nears it. The field measures them every drawn frame and takes
-the first `QUIET_MAX` (4) on screen.
+the first `QUIET_MAX` (4) on the canvas.
 
 **`page-band` (`global.css`) breaks out of the page frame by `--page-w`**, the
 viewport without its scrollbar, which TopBar publishes beside `--header-h`;

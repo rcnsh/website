@@ -3,10 +3,12 @@ import { test } from "node:test";
 
 import {
   BAND_COVER_SHOWN,
+  canvasTop,
   coverTexels,
   footDepth,
   MARK_ROWS,
   MARK_SIDES,
+  OVERSCAN,
   ROW,
   placeCover,
   placeMark,
@@ -142,4 +144,26 @@ test("a cover's texture has a fixed number of texels to a triangle's side", () =
   assert.equal(coverTexels({ x: 0, y: 0, w: 960, h: 960 }, 48) * 2, coverTexels({ x: 0, y: 0, w: 960, h: 960 }, 24));
   assert.equal(coverTexels({ x: 0, y: 0, w: 1, h: 1 }, 24), 16);
   assert.equal(coverTexels({ x: 0, y: 0, w: 1e5, h: 1e5 }, 24), 512);
+});
+
+test("the canvas stays put for small scrolls and always covers the screen with room to spare", () => {
+  const view = 800;
+  const height = view * (1 + OVERSCAN * 2);
+  let top = 0;
+  let moves = 0;
+  const positions = [...Array(400).keys()].map((i) => i * 13);
+  for (const scroll of [...positions, ...positions.toReversed()]) {
+    const next = canvasTop(top, scroll, view);
+    if (next !== top) moves++;
+    top = next;
+    assert.equal(top + height - (scroll + view) >= (view * OVERSCAN) / 2 - 1, true, `below at ${scroll}`);
+    assert.equal(scroll - top >= Math.min(scroll, (view * OVERSCAN) / 2 - 1), true, `above at ${scroll}`);
+  }
+  assert.equal(top, 0);
+  assert.equal(moves < positions.length / 5, true, `${moves} moves`);
+});
+
+test("the canvas follows a jump, and an overscroll past the top leaves it at the top", () => {
+  assert.equal(canvasTop(0, 5000, 800), 4600);
+  assert.equal(canvasTop(0, -120, 800), 0);
 });

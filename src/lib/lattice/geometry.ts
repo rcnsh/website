@@ -26,6 +26,14 @@ export function placeMark(
   return { x: column * cell, y: row * rowHeight, w, h };
 }
 
+export const OVERSCAN = 0.5;
+
+export function canvasTop(current: number, viewTop: number, viewHeight: number): number {
+  const spare = viewHeight * OVERSCAN;
+  const centred = Math.max(0, Math.round(viewTop - spare));
+  return centred > 0 && Math.abs(centred - current) <= spare / 2 ? current : centred;
+}
+
 export type CoverLayout = "wide" | "narrow" | "square" | "compact" | "band";
 
 export const BAND_COVER_SHOWN = 0.65;

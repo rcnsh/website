@@ -24,7 +24,7 @@ uniform float uBand;      // 1 on a title band: the short dissolve, no fade at t
 uniform float uWhole;     // 1 on a phone's title band: the whole square, its near edge just ragged
 uniform vec3 uPointer;    // x, y in px, strength 0..1
 uniform float uReach;     // how far round the pointer it uncovers, px
-uniform vec4 uQuiet[QUIET_MAX]; // boxes the lattice stays out of, px in the viewport: x0, y0, x1, y1
+uniform vec4 uQuiet[QUIET_MAX];
 uniform int uQuietCount;  // how many of them are in use
 
 uniform sampler2D uFrom;

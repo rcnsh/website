@@ -3,7 +3,7 @@ import { COVER_EVENT, currentCover } from "../lattice-source.ts";
 import { cssPixels } from "../css-length.ts";
 import { liveUpdates, motionReduced, onPrefChange } from "../prefs.ts";
 import { coverTone, drawCover } from "./cover.ts";
-import { type CoverLayout, coverTexels, footDepth, placeCover, placeMark, type Rect } from "./geometry.ts";
+import { canvasTop, type CoverLayout, coverTexels, footDepth, OVERSCAN, placeCover, placeMark, type Rect } from "./geometry.ts";
 import { fullScreenProgram, rgb } from "./program.ts";
 import { FRAGMENT, QUIET_MAX } from "./shader.ts";
 import { BLANK, standIn } from "./stand-in.ts";
@@ -17,6 +17,7 @@ const CELL_SMALL = 13;
 const SMALL_FIELD = 900;
 const NARROW_BELOW = 768;
 const MAX_PIXEL_RATIO = 1.5;
+const MAX_PIXELS = 2 ** 24;
 
 const POINTER_REACH = { wide: 156, narrow: 110, small: 84 } as const;
 
@@ -108,6 +109,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 export function startLattice(canvas: HTMLCanvasElement): void {
+  const page = canvas.parentElement!;
   const gl = canvas.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: true });
   if (!gl) return;
 
@@ -189,6 +191,7 @@ export function startLattice(canvas: HTMLCanvasElement): void {
   let narrow = false;
   let fieldSize = { w: 0, h: 0 };
   let foot = 0;
+  let top = 0;
   const pointer = { x: 0, y: 0, strength: 0, target: 0, tx: 0, ty: 0, moved: Number.NEGATIVE_INFINITY };
 
   const still = () => motionReduced() || !liveUpdates();
@@ -238,10 +241,13 @@ export function startLattice(canvas: HTMLCanvasElement): void {
   const resize = () => {
     const root = getComputedStyle(document.documentElement);
     pageFrame = cssPixels(root.getPropertyValue("--container-page"), Number.parseFloat(root.fontSize)) ?? Number.POSITIVE_INFINITY;
-    ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
     narrow = window.innerWidth < NARROW_BELOW;
-    const width = Math.round(canvas.clientWidth * ratio);
-    const height = Math.round(window.innerHeight * ratio);
+    const wide = canvas.clientWidth;
+    const tall = Math.round(window.innerHeight * (1 + OVERSCAN * 2));
+    ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO, Math.sqrt(MAX_PIXELS / Math.max(wide * tall, 1)));
+    const width = Math.round(wide * ratio);
+    const height = Math.round(tall * ratio);
+    canvas.style.height = `${tall}px`;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -365,13 +371,16 @@ export function startLattice(canvas: HTMLCanvasElement): void {
   };
 
   const quietBoxes = new Float32Array(QUIET_MAX * 4);
-  const measureQuiet = () => {
+  const measureQuiet = (origin: { x: number; y: number }) => {
+    const bottom = origin.y + canvas.height / ratio;
     let i = 0;
     for (const element of document.querySelectorAll("[data-lattice-quiet]")) {
       if (i === QUIET_MAX) break;
       const r = element.getBoundingClientRect();
-      if (r.width === 0 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
-      quietBoxes.set([r.left * ratio, r.top * ratio, r.right * ratio, r.bottom * ratio], i++ * 4);
+      if (r.width === 0 || r.bottom < origin.y || r.top > bottom || r.right < 0 || r.left > innerWidth) continue;
+      const x = r.left - origin.x;
+      const y = r.top - origin.y;
+      quietBoxes.set([x * ratio, y * ratio, (x + r.width) * ratio, (y + r.height) * ratio], i++ * 4);
     }
     return i;
   };
@@ -394,7 +403,14 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     }
 
     const box = host.getBoundingClientRect();
-    const field = { x: box.left * ratio, y: box.top * ratio, w: box.width * ratio, h: box.height * ratio };
+    const sheet = page.getBoundingClientRect();
+    const moved = canvasTop(top, -sheet.top, window.innerHeight);
+    if (moved !== top) {
+      top = moved;
+      canvas.style.transform = `translateY(${top}px)`;
+    }
+    const origin = { x: sheet.left, y: sheet.top + top };
+    const field = { x: (box.left - origin.x) * ratio, y: (box.top - origin.y) * ratio, w: box.width * ratio, h: box.height * ratio };
     const footNow = footDepth(box, host.querySelector("[data-lattice-foot]")?.getBoundingClientRect() ?? null, ratio);
     if (field.w !== fieldSize.w || field.h !== fieldSize.h || footNow !== foot) {
       fieldSize = { w: field.w, h: field.h };
@@ -415,10 +431,16 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     pointer.x += (pointer.tx - pointer.x) * 0.16;
     pointer.y += (pointer.ty - pointer.y) * 0.16;
 
-    const top = uncovering ? 0 : Math.max(0, Math.floor(field.y));
-    const bottom = uncovering ? canvas.height : Math.min(canvas.height, Math.ceil(field.y + field.h));
-    if (bottom > top) {
-      gl.scissor(0, canvas.height - bottom, canvas.width, bottom - top);
+    const screenTop = -origin.y * ratio;
+    const screenBottom = screenTop + window.innerHeight * ratio;
+    const fieldBottom = field.y + field.h;
+    const reachable = field.y < canvas.height && fieldBottom > 0;
+    const onScreen = field.y < screenBottom && fieldBottom > screenTop;
+    const rows = [...(reachable ? [field.y, fieldBottom] : []), ...(uncovering ? [screenTop, screenBottom] : [])];
+    const first = Math.max(0, Math.floor(Math.min(...rows)));
+    const last = Math.min(canvas.height, Math.ceil(Math.max(...rows)));
+    if (last > first) {
+      gl.scissor(0, canvas.height - last, canvas.width, last - first);
 
       const cell = cellSize();
       gl.uniform2f(locations.resolution, canvas.width, canvas.height);
@@ -434,8 +456,8 @@ export function startLattice(canvas: HTMLCanvasElement): void {
       gl.uniform1f(locations.band, layout === "band" || layout === "square" ? 1 : 0);
       gl.uniform1f(locations.whole, layout === "square" ? 1 : 0);
       gl.uniform1f(locations.reach, pointerReach());
-      gl.uniform3f(locations.pointer, pointer.x * ratio, pointer.y * ratio, frozen ? 0 : pointer.strength);
-      gl.uniform1i(locations.quietCount, measureQuiet());
+      gl.uniform3f(locations.pointer, (pointer.x - origin.x) * ratio, (pointer.y - origin.y) * ratio, frozen ? 0 : pointer.strength);
+      gl.uniform1i(locations.quietCount, measureQuiet(origin));
       gl.uniform4fv(locations.quiet, quietBoxes);
       gl.uniform4f(locations.fromRect, from.rect.x, from.rect.y, from.rect.w, from.rect.h);
       gl.uniform4f(locations.toRect, to.rect.x, to.rect.y, to.rect.w, to.rect.h);
@@ -452,7 +474,7 @@ export function startLattice(canvas: HTMLCanvasElement): void {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    if (!frozen) frame = requestAnimationFrame(draw);
+    if (!frozen && (onScreen || uncovering)) frame = requestAnimationFrame(draw);
   };
 
   function wake() {
@@ -474,10 +496,12 @@ export function startLattice(canvas: HTMLCanvasElement): void {
     }, MARK_INTRO_MS);
   };
   let watching: IntersectionObserver | null = null;
+  let entering: IntersectionObserver | null = null;
   let arriving: MutationObserver | null = null;
 
   const bind = () => {
     watching?.disconnect();
+    entering?.disconnect();
     host = document.querySelector<HTMLElement>("[data-lattice]");
     arriving?.disconnect();
     if (!host) {
@@ -491,12 +515,17 @@ export function startLattice(canvas: HTMLCanvasElement): void {
       return;
     }
     fieldSize = { w: 0, h: 0 };
-    watching = new IntersectionObserver(([entry]) => {
-      if (host && !host.isConnected) return bind();
-      visible = Boolean(entry?.isIntersecting);
-      if (visible) wake();
-    });
+    watching = new IntersectionObserver(
+      ([entry]) => {
+        if (host && !host.isConnected) return bind();
+        visible = Boolean(entry?.isIntersecting);
+        if (visible) wake();
+      },
+      { rootMargin: `${OVERSCAN * 100}% 0px` },
+    );
     watching.observe(host);
+    entering = new IntersectionObserver(() => wake());
+    entering.observe(host);
     arrived = true;
     if (!host.hasAttribute("data-lattice-intro")) {
       clearTimeout(introTimer);

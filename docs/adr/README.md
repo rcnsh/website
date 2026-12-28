@@ -163,7 +163,7 @@ Take the next free number and write `NNNN-<slug>.md`, starting `# NNNN. Title`. 
 ### Lattice field
 
 - [0137. One fragment shader on the triangle lattice](0137-one-fragment-shader-on-the-triangle-lattice.md)
-- [0138. One persisted, sticky lattice canvas per document](0138-one-persisted-sticky-canvas-per-document.md)
+- [0138. One persisted lattice canvas that scrolls with the page](0138-one-persisted-canvas-that-scrolls-with-the-page.md)
 - [0139. The field's frame loop runs only while needed](0139-frame-loop-runs-only-while-needed.md)
 - [0140. Recover the field from a lost WebGL context](0140-recover-from-webgl-context-loss.md)
 - [0141. The five levels are read from the palette tokens](0141-levels-read-from-the-palette-tokens.md)
