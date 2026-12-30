@@ -214,7 +214,9 @@ last played, then stored) are all there, bound to the Worker by
 `now-playing-server.ts`. The payload type and every timing the client depends
 on are in `now-playing.ts`, which `NowPlaying.tsx` imports, so it must stay
 free of runtime imports. The tests assert the client's timings against the
-cache window.
+cache window. The widget stops polling after 30 minutes without interaction
+(`AWAY_AFTER_MS`), because an idle visible page with nothing playing keeps
+spending a Spotify quota shared with music-warehouse and the Android app.
 
 **`scripts/verify-headers.ts` runs as part of `npm run build`** and fails it if
 `dist/client/_headers` is missing or stale. Prerendered pages never reach the
@@ -649,6 +651,21 @@ Its frame loop runs only for the length of a close or an open. A navigation
 that never swaps takes the cover off after `WIPE_STUCK_MS`. Links that
 `needsFullLoad` get no cover, and neither does reduced motion or a browser
 without WebGL: then nothing waits.
+
+### Branch previews
+
+Preview URLs are off. To look at a branch, set `"preview_urls": true` in
+`wrangler.jsonc` on it, then run:
+
+```
+npm run build                     # the adapter redirects wrangler to dist/server/wrangler.json,
+                                  # so a stale build carries the old setting
+npx wrangler triggers deploy
+npx wrangler versions upload      # prints a public workers.dev URL
+```
+
+GitHub sign-in does not work there, because the OAuth callback is rcn.sh's. A
+deploy from `main` turns preview URLs off again.
 
 ### Gotchas that cost time
 
