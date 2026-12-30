@@ -156,7 +156,9 @@ Polling, no sockets. Two things tick:
 
 - `NowPlaying.tsx` polls `/api/spotify/now-playing` every 30s, interpolates the
   progress bar locally every second, re-polls near the end of a track, stops
-  while the tab is hidden and goes stale after three failed polls.
+  while the tab is hidden and goes stale after three failed polls. It also
+  stops after 30 minutes without interaction (`AWAY_AFTER_MS`), because a poll
+  can cost Spotify calls from a daily quota shared by every app on the account.
 - `Clock.astro` re-renders every second.
 
 Both read the "live updates" switch in the settings menu (`src/lib/prefs.ts`,
@@ -171,6 +173,7 @@ needs `GITHUB_TOKEN`) for `accounts.github` in `site.json`, all through `cached(
 
 - `src/content/blog/*.md` — the `blog` collection, schema in
   `src/lib/post-source.ts`. Drafts render in dev only (`src/lib/blog.ts`).
+  Only `draft: true` makes a draft: a file named `_name.md` is published.
 - `src/content/site.json` — every bit of site text, validated by
   `src/lib/site.ts` at build time.
 - `src/lib/shell-fs.ts` builds a virtual filesystem from both, prerendered to

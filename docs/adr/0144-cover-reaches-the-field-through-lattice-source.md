@@ -1,5 +1,0 @@
-# 0144. The cover reaches the field through lattice-source
-
-`NowPlaying.tsx` and `src/lib/lattice/field.ts` never import each other, so they need a shared channel. `src/lib/lattice-source.ts` is that channel: NowPlaying publishes the cover it shows with `publishCover`, which holds it in module state and dispatches a `lattice:cover` document event (`COVER_EVENT`); the field reads `currentCover()` and listens for the event. Holding the cover in module state means it survives a soft navigation, so the next page's field starts from it instead of waiting for the widget. The module is bundled with the now-playing island, so it stays dependency-free to keep that bundle small.
-
-The field loads every image with `crossOrigin = "anonymous"`, because its pixels are uploaded into a WebGL texture and read back (the tone curve uses `getImageData`), and a tainted image is refused. A cover host must therefore answer with CORS headers as well as being in `img-src`. Spotify's CDN does; any new cover host must too.

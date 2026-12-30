@@ -1,6 +1,6 @@
 ---
 name: delete-comment
-description: Purge code comments from a path or the whole repo, moving decisions into ADRs and filing issues for hacks.
+description: Purge code comments from a path or the whole repo, preserving important decisions and filing issues for hacks.
 disable-model-invocation: true
 argument-hint: "[path ...]"
 ---
@@ -34,7 +34,11 @@ Done when `node scripts/comments.ts list` shows nothing under the target.
 
 ## 4. Record
 
-- **Decisions go to `docs/adr/`.** Search `docs/adr/README.md`'s index and `rg` the ADRs for the subsystem first. If an ADR already holds the decision, edit it to add what is new. Otherwise write the next number, following the README's format, and add it to the index. Several blocks stating one decision make one ADR.
+- **Record each decision once.** Choose the first option that fits.
+  1. **A name or a test** that states it.
+  2. **Nowhere** if the code, tests or docs already explain the choice, or if the consequences of undoing it would be obvious.
+  3. **`CLAUDE.md`, Maintenance**, in a line or two, when changing the code would break something silently.
+  4. **An ADR** for a surprising decision that is hard to reverse and involves a real trade-off. Follow the criteria in `docs/adr/README.md`. If an ADR already covers the subject, edit that one.
 - **Excuses become GitHub issues.** First check `gh issue list --label excuse --state open` for one already filed. Then file one per hack with `gh issue create --label excuse`: a Conventional Commit title, the hack, the fix, and the file and symbol. Link each issue to the thread.
 - **Tautologies and stale comments** need nothing, apart from naming in your report any stale comment that pointed at a real bug.
 
@@ -44,6 +48,6 @@ Run `npm run lint:comments:update` (it only removes fingerprints; if it reports 
 
 ## 6. Report
 
-Give the block count per category, the ADRs added or edited, the issues filed, the lines removed (`git diff --shortstat`), and what the baseline still allows (`node scripts/comments.ts stats`).
+Give the block count per category, where each kept decision went, the issues filed, the lines removed (`git diff --shortstat`) and what the baseline still allows (`node scripts/comments.ts stats`). Explain how each new ADR meets the criteria.
 
-For more than about 200 blocks, split steps 1–3 across subagents by subsystem, one disjoint file list each, each writing its decisions and excuses to a JSON file. Then do step 4 yourself, so ADRs and issues are deduplicated in one place.
+For more than about 200 blocks, split steps 1–3 across subagents by subsystem, one disjoint file list each, each writing its decisions and excuses to a JSON file. Then do step 4 yourself, so decisions and issues are deduplicated in one place.

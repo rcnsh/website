@@ -1,5 +1,0 @@
-# 0173. The blog index shows its feature card and cadence chart from four posts
-
-On `src/pages/blog/index.astro` the Latest feature card appears only when there are at least four posts. With a handful of posts the list is the whole page, and a latest card above it only shows its first row twice. The publishing cadence chart is shown only when the feature card is: a chart of one or two bars reads as a mistake, and it shares its row with the feature card, so the two arrive together.
-
-On a post page (`src/pages/blog/[...slug].astro`) the footer puts the Older link on the left and Newer on the right, so the pair reads oldest to newest in reading direction, like a timeline. Code frames sit a step darker than the tile they are in, as they would on the page: the `styleOverrides` in `astro.config.ts` set their backgrounds to the page base colour. The marked-line colours are set on `.post-body` (`src/styles/post-body.css`) instead, because Expressive Code reads `markBackground` at build time to keep code on a marked line legible and cannot parse a `color-mix()`.

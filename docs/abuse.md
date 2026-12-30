@@ -85,6 +85,11 @@ is already billed. Cloudflare's security phases run before Workers do — DDoS
 protection, then custom rules, then rate limiting rules — and a request blocked
 in one of them never invokes the Worker at all.
 
+The zone's rules don't apply to requests sent directly to `workers.dev`.
+Both Workers disable that address with `workers_dev: false` in `wrangler.jsonc`.
+Keep this setting in the site's configuration. It lists no routes, so Wrangler
+would otherwise re-enable the address on every deploy.
+
 The zone is on the **Free plan**: one rate limiting rule, matching on Path only,
 counting by IP, with a 10-second window and a 10-second block. It is spent on
 the costly routes: `/api/files/search`, `/api/guestbook/list` and
@@ -139,7 +144,7 @@ Three questions worth asking, in order of how much they have cost here:
 
 1. **Does it invalidate a cache?** Then it is an amplifier, and the budget on
    it is the wrong control. **Invalidate only when something changed**, or a
-   caller can keep dropping the KV keys that guard a full table scan (ADR-0089).
+   caller can keep dropping the KV keys that guard a full table scan.
 2. **Is its cache key attacker-controlled?** Bound it, or the cache becomes the
    thing being filled.
 3. **Does it read the session?** Then it must not be a server island. Islands

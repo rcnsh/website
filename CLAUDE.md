@@ -247,7 +247,11 @@ window.
 `src/lib/swr.ts`, which takes the store, clock and `waitUntil` so its tests run
 under `node --test`. Drop an entry with `invalidate(key)` rather than
 `env.CACHE.delete`, so each key format lives only beside the loader that writes
-it.
+it. Changing the shape of a cached value means changing its key, or new code is
+served entries in the old shape: bump its version (`files:tree:1`,
+`files:meta:2`, `now-svg:snapshot:v2`), or add one where there is none
+(`github:*`, `guestbook:*`, where `page:1` is the page number). Tests start from
+an empty store and won't catch it.
 
 **Every outbound `fetch` needs `deadline()`** from `src/lib/upstream.ts`.
 `fetch` has no timeout of its own.
@@ -371,7 +375,9 @@ upload.rcn.sh), so both trust their copy for `RULES_FRESH_MS` (10s) and a
 change lands everywhere within that. The search edge cache is keyed on
 `rulesVersion()`, so it does not lag. The FilesRoot island can show a
 just-hidden folder's names until its edge copy expires (`s-maxage=300`), but
-private bytes are refused at once.
+private bytes are refused at once. Renaming a `file_visibility` column means
+changing the SQL in `workers/upload/src/handler.ts` and deploying both Workers:
+nothing typechecks it, and a failed read is a 503 for every file.
 
 ### Owner
 
@@ -401,7 +407,7 @@ which drops a private file's saved playback without it. It is a hint, not a perm
 `@astrojs/cloudflare/entrypoints/server` fetch and adds `scheduled`
 (`scheduledHandler` in `src/lib/scheduled.ts`); any other Worker handler goes
 there too. Drop `main` and the adapter's default entry takes over, silently
-without `scheduled`. See ADR-0030.
+without `scheduled`.
 
 ### Blog editor
 
@@ -424,6 +430,11 @@ that check the session.
 **Sign-in's `?next=` goes through `returnPath()`** on the way in and again on
 the way out, since the cookie comes back from the browser. Loosening it turns
 `/api/auth/login` into an open redirect.
+
+**Set `data-astro-prefetch="false"` on every link to `/api/auth/login`.**
+Astro's `prefetchAll` is on and every GET sets a new OAuth state cookie.
+A late prefetch can overwrite the cookie and cause sign-in to fail with
+`?error=state`.
 
 **The preview is sanitised (`renderSafePreview`).** Posts may carry raw HTML,
 and the preview renders it inside the owner's session, where markup pasted
@@ -599,7 +610,9 @@ The pointer still adds to `lum`. Glyph pictures (`mark`,
 
 **The five levels are read from the palette's custom properties** at start,
 the same ones its `[data-level]` rules mix for the contribution graph and the
-home swatches, so change the colours in `global.css` and nowhere else.
+home swatches, so change the colours in `global.css` and nowhere else. Keep
+them, and `--color-base` (the page wipe's), six-digit hex: `rgb()`
+(`lattice/program.ts`) misreads anything else.
 
 **A moving pointer uncovers the lattice anywhere on the page**, in the
 margins and gaps the tiles leave. Then the whole viewport is shaded, so it
@@ -630,6 +643,8 @@ to `<html>` beside the body so a swap leaves it alone, under the header
 triangle on the mark's grid and draws it in the page ground once its random
 turn has come, so the page dissolves over the whole screen at once. Keep it
 a shader: filling the triangles as 2D canvas paths stalled a good laptop.
+Its `SIDE` restates the home field's `CELL_WIDE` (`lattice/field.ts`), so change
+both together.
 Its frame loop runs only for the length of a close or an open. A navigation
 that never swaps takes the cover off after `WIPE_STUCK_MS`. Links that
 `needsFullLoad` get no cover, and neither does reduced motion or a browser
@@ -647,6 +662,14 @@ token wins the name, so `text-base` paints text the page background — near
 invisible, and only noticed when no other `text-*` colour happens to override
 it. Write the size explicitly (`text-[16px]`).
 
+**The `rise` animation starts at opacity 0.01, not 0** (`global.css`). Chrome
+does not count a fully transparent element as painted, so 0 delays LCP to the
+animation's first frame.
+
+**The wordmark keeps its own copy of `--color-ink`.** `@property` needs a
+literal `initial-value` (`--wm-from` and `--wm-to` in `TopBar.astro`), so
+change all three together.
+
 **The repo is lint-clean but not format-clean.** `npm run lint` runs
 `biome lint` only. Do not run `biome format --write` across the repo — it
 rewrites files wholesale and buries real changes.
@@ -660,15 +683,17 @@ be verified there; extract the decision and unit-test it (see
 
 ## Conventions
 
-- Code carries no comments. A decision that would have been a comment is an
-  ADR in `docs/adr/` (index and format in its README); a load-bearing invariant
-  also goes in the Maintenance section above. `npm run lint:comments` holds a
-  ratchet in `comments-baseline.json`, a fingerprint of each comment still
-  allowed: any other comment fails, an edited one included, and a deleted one
-  fails until `npm run lint:comments:update` drops it (that command never adds
-  one; `--accept-new` is only for when the scanner learns a new syntax). Tool directives (`biome-ignore`, `@ts-expect-error`, `@vite-ignore`,
-  `/* glsl */`) are not comments to it. `/delete-comment` pays down what is
-  left; a hack a comment excused is a GitHub issue labelled `excuse`.
+- Code carries no comments. Put the reason in a name or a test. If a change
+  could silently break something, document the risk under Maintenance above.
+  Reserve ADRs for surprising decisions that are hard to reverse and involve
+  a real trade-off. See [the ADR README](docs/adr/README.md) for the criteria.
+  `npm run lint:comments` checks each comment against the fingerprints in
+  `comments-baseline.json`. New or edited comments fail the check. After
+  deleting a comment, run `npm run lint:comments:update` to remove its
+  fingerprint. Use `--accept-new` only when the scanner learns a new syntax.
+  The scanner ignores tool directives (`biome-ignore`, `@ts-expect-error`,
+  `@vite-ignore`, `/* glsl */`). Use `/delete-comment` to clean up remaining
+  comments and file a GitHub issue labelled `excuse` for each hack.
 - Tests are `node --test`; no framework. Pure logic is extracted from
   components so it can be tested (`edge-fade`, `coalesce`).
 - `shared/` is dependency-free TypeScript imported by the Worker and scripts.

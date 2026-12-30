@@ -92,7 +92,7 @@ if (mode === "list") {
   const { added, removed } = compare(readBaseline());
   if (added.length) {
     console.error(
-      `[comments] Code carries no comments; these are new:\n${added.join("\n")}\nPut the reason in an ADR (docs/adr/) or in a name.`,
+      `[comments] Code carries no comments; these are new:\n${added.join("\n")}\nPut the reason in a name or a test. See Conventions in CLAUDE.md.`,
     );
   }
   if (removed.length) {

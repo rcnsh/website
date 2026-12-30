@@ -8,4 +8,4 @@ The job runs only when `github.repository == 'rcnsh/website'`. Forks have none o
 
 ## Consequences
 
-A run that never starts (the Worker down, its GitHub token expired or revoked) is silent from inside the repo, so the workflow reports to a healthchecks.io check (see ADR-0222), which alerts when no run happens.
+A run that never starts (the Worker down, its GitHub token expired or revoked) is silent from inside the repo, so the workflow reports to a healthchecks.io check (`HC_BUILD_URL`), which alerts when no run happens.

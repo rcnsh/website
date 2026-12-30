@@ -152,7 +152,7 @@ leading 0.86, sized so the surname ends before the cover turns solid.
     levels, so a dark sleeve keeps its picture and still feels dark
     ([ADR-0145](docs/adr/0145-cover-tone-curve.md)).
   - **Area average**: evens out detail finer than a triangle, which would
-    speckle ([ADR-0137](docs/adr/0137-one-fragment-shader-on-the-triangle-lattice.md)).
+    speckle.
   - **Dissolve**: solid from half its width, gone left of a quarter, so it
     ends clear of the home name's last letter. In the band the darkest
     triangles go first, mixed with chance so the edge stays ragged: a random
